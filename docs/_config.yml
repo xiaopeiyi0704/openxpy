@@ -1,0 +1,11 @@
+title: openxpy
+description: The open-source AI-first IDE — chat on the left, a real IDE on the right.
+remote_theme: just-the-docs/just-the-docs
+plugins:
+  - jekyll-remote-theme
+color_scheme: dark
+search_enabled: true
+aux_links:
+  "GitHub": "https://github.com/xiaopeiyi0704/openxpy"
+  "Download": "https://github.com/xiaopeiyi0704/openxpy/releases/latest"
+footer_content: "openxpy is open source under the Apache-2.0 license."

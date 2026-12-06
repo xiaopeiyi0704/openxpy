@@ -1,0 +1,233 @@
+import { useEffect, useRef, useState, useMemo } from 'react'
+import type { GitInfo } from '@shared/types'
+import { type BottomTab, useStore, setState, getState, activeProject, selectProject, showMenu, saveFile, addProjectFromFolder, activeSession, debugControl, startDebug, openArchitecture, activePlugins } from './store'
+import { ChatPanel, CHAT_LIST_W } from './components/ChatPanel'
+import { EditorArea } from './components/EditorArea'
+import { RightPanel } from './components/FileTree'
+import { BottomPanel } from './components/BottomPanel'
+import { Splitter } from './components/Splitter'
+import { ContextMenu, Toast } from './components/Overlays'
+import { Dialogs } from './components/Dialogs'
+import { RunWidget, LspStatusItem } from './components/RunWidget'
+import { RunDialog } from './components/RunPanel'
+
+export function App() {
+  const ready = useStore((s) => s.ready)
+  const projects = useStore((s) => s.projects)
+  const { showChat, showChatList, showFiles, showBottom, sizes } = useStore()
+  const theme = useStore((s) => s.settings.theme)
+  const start = useRef({ chat: 0, files: 0, bottom: 0 })
+
+  const pluginsAll = useStore((s) => s.plugins)
+  const pluginsProject = useStore((s) => s.projectId)
+  const pluginThemes = useMemo(() => activePlugins({ ...getState(), plugins: pluginsAll, projectId: pluginsProject }).flatMap((p) => p.manifest.contributes?.themes || []), [pluginsAll, pluginsProject])
+  useEffect(() => {
+    const el = document.documentElement
+    const custom = pluginThemes.find((t) => t.id === theme)
+    el.dataset.theme = custom ? custom.base : theme === 'light' ? 'light' : 'dark'
+    el.removeAttribute('style')
+    if (custom) for (const [k, v] of Object.entries(custom.colors)) el.style.setProperty(k.startsWith('--') ? k : `--${k}`, v)
+  }, [theme, pluginThemes.map((t) => t.id).join()])
+  useGlobalKeys()
+
+  if (!ready) return <div className="boot">openxpy</div>
+  if (!projects.length) return <><FirstRun /><Dialogs /><ContextMenu /><Toast /></>
+
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+  return (
+    <div className="app">
+      <TopBar />
+      <div className="workbench">
+        {showChat && <>
+          <div className="pane chat-pane" style={{ width: sizes.chat + (showChatList ? CHAT_LIST_W : 0) }}><ChatPanel /></div>
+          <Splitter dir="v" onDrag={(d, s) => {
+            if (s) start.current.chat = getState().sizes.chat
+            setState({ sizes: { ...getState().sizes, chat: clamp(start.current.chat + d, 300, window.innerWidth * 0.6) } })
+          }} />
+        </>}
+        <div className="pane center-pane">
+          <div className="editor-wrap"><EditorArea /></div>
+          {showBottom && <>
+            <Splitter dir="h" onDrag={(d, s) => {
+              if (s) start.current.bottom = getState().sizes.bottom
+              setState({ sizes: { ...getState().sizes, bottom: clamp(start.current.bottom - d, 100, window.innerHeight * 0.75) } })
+            }} />
+            <div className="bottom-wrap" style={{ height: sizes.bottom }}><BottomPanel /></div>
+          </>}
+          {!showBottom && <CollapsedPanelBar />}
+        </div>
+        {showFiles && <>
+          <Splitter dir="v" onDrag={(d, s) => {
+            if (s) start.current.files = getState().sizes.files
+            setState({ sizes: { ...getState().sizes, files: clamp(start.current.files - d, 200, window.innerWidth * 0.4) } })
+          }} />
+          <div className="pane files-pane" style={{ width: sizes.files }}><RightPanel /></div>
+        </>}
+      </div>
+      <StatusBar />
+      <Dialogs />
+      <RunDialogHost />
+      <ContextMenu />
+      <Toast />
+    </div>
+  )
+}
+
+function RunDialogHost() {
+  const dlg = useStore((s) => s.runDialog)
+  // remount per open so the form starts from the chosen config
+  return dlg ? <RunDialog key={JSON.stringify(dlg.config?.id || 'new') + (dlg.config?.name || '')} /> : null
+}
+
+/** When the bottom panel is closed, keep a slim bar so it's obvious how to bring it back. */
+function CollapsedPanelBar() {
+  const runs = useStore((s) => s.runs)
+  const nRunning = Object.values(runs).filter((r) => r.status === 'running' && r.kind !== 'log').length
+  const items: [BottomTab, string, string][] = [['run', 'play-circle', 'Run'], ['debug', 'debug-alt', 'Debug'], ['terminal', 'terminal', 'Terminal'], ['problems', 'warning', 'Problems'], ['hierarchy', 'type-hierarchy-sub', 'Call Hierarchy'], ['ci', 'git-pull-request', 'PRs & CI'], ['reviews', 'checklist', 'Reviews']]
+  return (
+    <div className="panel-collapsed">
+      <button className="icon-btn" title="Show panel (Ctrl+J)" onClick={() => setState({ showBottom: true })}><i className="codicon codicon-chevron-up" /></button>
+      {items.map(([id, icon, label]) => (
+        <button key={id} className="collapsed-tab" onClick={() => setState({ showBottom: true, bottomTab: id })}>
+          <i className={`codicon codicon-${icon}`} /> {label}{id === 'run' && nRunning > 0 && <span className="badge run">{nRunning}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function TopBar() {
+  const project = useStore(activeProject)
+  const projects = useStore((s) => s.projects)
+  const { showChat, showFiles, showBottom } = useStore()
+  const mac = useStore((s) => s.platform === 'darwin')
+  return (
+    <div className={`topbar${mac ? ' mac' : ''}`}>
+      <div className="brand">open<span>xpy</span></div>
+      <button className="project-switch" onClick={(e) => showMenu(e, [
+        ...projects.map((p) => ({ label: p.name, hint: [...p.languages].slice(0, 3).join(' · '), icon: p.id === project?.id ? 'check' : 'repo', action: () => void selectProject(p.id) })),
+        { separator: true, label: '' },
+        { label: 'Add project…', icon: 'add', action: () => setState({ modal: 'addProject' }) },
+        { label: 'Manage projects…', icon: 'settings-gear', action: () => setState({ modal: 'settings' }) }
+      ])}>
+        <i className="codicon codicon-repo" /> <b>{project?.name || 'Select project'}</b> <i className="codicon codicon-chevron-down" />
+      </button>
+      {project && <div className="lang-tags">{[...project.languages, ...project.buildTools].slice(0, 6).map((t) => <span key={t} className="tag">{t}</span>)}</div>}
+      <span className="spacer drag" />
+      <button className="search-trigger" onClick={() => setState({ modal: 'quickOpen' })}>
+        <i className="codicon codicon-search" /> Search files and commands <kbd>{mac ? '⌘P' : 'Ctrl+P'}</kbd>
+      </button>
+      <span className="spacer drag" />
+      <RunWidget />
+      <button className="icon-btn arch-btn" title="Architecture graph — how the project fits together" onClick={() => openArchitecture()}><i className="codicon codicon-type-hierarchy" /></button>
+      <div className="layout-toggles">
+        <button className={`icon-btn${showChat ? ' on' : ''}`} title="Toggle chat" onClick={() => setState({ showChat: !showChat })}><i className="codicon codicon-layout-sidebar-left" /></button>
+        <button className={`icon-btn${showBottom ? ' on' : ''}`} title="Toggle panel" onClick={() => setState({ showBottom: !showBottom })}><i className="codicon codicon-layout-panel" /></button>
+        <button className={`icon-btn${showFiles ? ' on' : ''}`} title="Toggle project files" onClick={() => setState({ showFiles: !showFiles })}><i className="codicon codicon-layout-sidebar-right" /></button>
+        <button className="icon-btn" title="Settings" onClick={() => setState({ modal: 'settings' })}><i className="codicon codicon-settings-gear" /></button>
+      </div>
+    </div>
+  )
+}
+
+function StatusBar() {
+  const project = useStore(activeProject)
+  const active = useStore((s) => s.activeTab)
+  const settings = useStore((s) => s.settings)
+  const anyRunning = useStore((s) => Object.values(s.running).some(Boolean))
+  const reviewing = useStore((s) => s.reviews.some((r) => r.status === 'running'))
+  const [git, setGit] = useState<GitInfo | null>(null)
+  const updateReady = useStore((s) => s.update)
+
+  useEffect(() => {
+    if (!project) return
+    let alive = true
+    const load = () => window.api.gitInfo(project.path).then((g) => alive && setGit(g))
+    void load()
+    const t = setInterval(load, 8000)
+    window.addEventListener('focus', load)
+    return () => { alive = false; clearInterval(t); window.removeEventListener('focus', load) }
+  }, [project?.path])
+
+  const model = settings.providers?.find((p) => p.id === settings.defaultProvider)
+  return (
+    <div className="statusbar">
+      {git?.isRepo && <span className="sb-item" title={git.remote}><i className="codicon codicon-git-branch" /> {git.branch}{git.changed ? ` · ${git.changed} changed` : ''}</span>}
+      {anyRunning && <span className="sb-item accent"><i className="codicon codicon-loading codicon-modifier-spin" /> AI working</span>}
+      {reviewing && <span className="sb-item clickable" onClick={() => setState({ showBottom: true, bottomTab: 'reviews' })}><i className="codicon codicon-checklist" /> Reviewing…</span>}
+      <span className="spacer" />
+      <LspStatusItem />
+      {active && !/^(sql|api|diff|arch|flow):/.test(active) && <span className="sb-item">{active.split('.').pop()?.toUpperCase()}</span>}
+      {updateReady && <span className="sb-item clickable accent" onClick={() => window.api.installUpdate()} title="A new version is downloaded — restart to use it"><i className="codicon codicon-debug-restart" /> Update {updateReady.version} ready — restart</span>}
+      <span className="sb-item clickable" onClick={() => setState({ modal: 'settings' })} title="Agent permission mode">
+        <i className={`codicon codicon-${settings.agentMode === 'full' ? 'unlock' : 'shield'}`} /> {settings.agentMode === 'full' ? 'Full access' : 'Sandboxed'}
+      </span>
+      <span className="sb-item clickable" onClick={() => setState({ modal: 'settings' })}><i className="codicon codicon-hubot" /> {model?.name}</span>
+    </div>
+  )
+}
+
+function FirstRun() {
+  return (
+    <div className="first-run">
+      <div className="welcome-logo big">open<span>xpy</span></div>
+      <p className="welcome-sub">The AI-first IDE. Chat with your codebase on the left, a real IDE on the right — and they work together.</p>
+      <div className="first-actions">
+        <button className="big-choice" onClick={() => addProjectFromFolder()}>
+          <i className="codicon codicon-folder-opened" />
+          <div><b>Open a project folder</b><small>Python, Java, Kotlin, Node … detected automatically</small></div>
+        </button>
+        <button className="big-choice" onClick={() => setState({ modal: 'addProject' })}>
+          <i className="codicon codicon-repo-clone" />
+          <div><b>Clone from GitHub / Bitbucket</b><small>Paste a repository URL</small></div>
+        </button>
+        <button className="big-choice" onClick={() => setState({ modal: 'settings' })}>
+          <i className="codicon codicon-hubot" />
+          <div><b>Connect your model</b><small>Claude Code CLI by default · any API or CLI</small></div>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function useGlobalKeys(): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey
+      if (/^F(5|6|10|11)$/.test(e.key)) {
+        const ses = activeSession()
+        const live = ses && ses.status !== 'ended'
+        e.preventDefault()
+        if (e.key === 'F5' && e.shiftKey) { if (mod) debugControl('restart'); else debugControl('stop'); return }
+        if (e.key === 'F5') {
+          if (live) { if (ses!.status === 'stopped') debugControl('continue'); return }
+          const st = getState()
+          const cfg = st.runConfigs.find((c) => c.id === st.activeRun && c.debug) || st.runConfigs.find((c) => c.primary && c.debug) || st.runConfigs.find((c) => c.debug)
+          if (cfg) void startDebug(cfg)
+          return
+        }
+        if (!live) return
+        if (e.key === 'F6') debugControl('pause')
+        else if (e.key === 'F10') debugControl('next')
+        else if (e.key === 'F11') debugControl(e.shiftKey ? 'stepOut' : 'stepIn')
+        return
+      }
+      if (!mod) return
+      const k = e.key.toLowerCase()
+      const s = getState()
+      if (k === 'p' && !e.shiftKey) { e.preventDefault(); setState({ modal: 'quickOpen' }) }
+      else if (k === 'p' && e.shiftKey) { e.preventDefault(); setState({ modal: 'commands' }) }
+      else if (k === 'b' && !e.shiftKey) { e.preventDefault(); setState({ showFiles: !s.showFiles }) }
+      else if (k === 'j') { e.preventDefault(); setState({ showBottom: !s.showBottom }) }
+      else if (k === '`') { e.preventDefault(); setState({ showBottom: true, bottomTab: 'terminal' }) }
+      else if (k === ',') { e.preventDefault(); setState({ modal: 'settings' }) }
+      else if (k === 'f' && e.shiftKey) { e.preventDefault(); setState({ showFiles: true, rightTab: 'search' }) }
+      else if (k === 's' && s.activeTab && !(e.target as HTMLElement).closest('.monaco-editor')) { e.preventDefault(); void saveFile(s.activeTab) }
+      else if (k === 'l' && !(e.target as HTMLElement).closest('.monaco-editor')) {
+        e.preventDefault(); setState({ showChat: true }); setTimeout(() => (document.querySelector('.composer textarea') as HTMLTextAreaElement | null)?.focus(), 0)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+}

@@ -1,0 +1,50 @@
+# Changelog
+
+## 0.1.3
+
+- Chat list column left of the chat: New chat on top, project name + count, pinned chats first, hover to pin /
+  rename / delete; open several chats as tabs at the same time. The list button in the tab row hides/shows it.
+- The editor keeps at least 420 px when the chat side is wide.
+- Request-flow and architecture diagrams re-fit when panels are resized (until you zoom/pan); the flow view has a Fit button.
+- Model API keys are now encrypted with the OS keychain in config.json (older plain-text keys are migrated on start).
+
+## 0.1.2
+
+- Attach files to a chat message: **paste** (screenshots, copied files), **drag & drop** from the desktop, or the **+** button.
+  Images and PDFs go to the model as-is; text/code/Markdown/CSV are inlined; Word, PowerPoint, Excel and Keynote are converted
+  to PDF with LibreOffice when it is installed (text-only fallback for .pptx/.docx/.xlsx otherwise).
+- Every message has **Quote** and **Copy** on hover (Quote takes just the selected part if you select some text first).
+
+## 0.1.1
+
+- Chats are tabs: pin, rename (double-click), close (the chat is kept), all chats in the history list; open tabs are restored.
+- The main assistant is called **xpy**; @dev is no longer offered as a role card or mention.
+- The bottom panel leaves a slim bar with an up arrow and the panel names when it is closed.
+
+## 0.1.0 — first public preview
+
+**Chat ⇄ IDE**
+- Chat on the left, IDE on the right; the AI opens files at the line it talks about, every `file:line` is a link.
+- Bring your own model: Claude Code CLI, Anthropic API, any OpenAI-compatible API (Ollama, OpenRouter …), any CLI.
+- Independent review team after every change: @product, @qa, @release in fresh sessions + @boss's final call.
+- 18 IDE tools for the agent over MCP (open files, runs & logs, debugger, databases, HTTP, architecture …).
+
+**Code**
+- Monaco editor, project tree, search, quick open, command palette, terminals.
+- Language servers: Python (pyright) and TypeScript/JavaScript built in; Java (JDT LS) and Kotlin (kotlin-lsp) one click.
+- Completion, hover, go to definition, references, rename, format, quick fixes, problems, call hierarchy.
+
+**Run & debug**
+- Zero-config run configurations (npm, Maven, Gradle, Python, Go, Rust, Docker), one-click Setup (virtualenv,
+  node_modules, Gradle, Maven, JDK), log viewer with levels, clickable stack traces and *Fix with AI*.
+- Debugging for Python, Node.js and Java: breakpoints, conditions, logpoints, **snapshot points**, exception stops.
+
+**Team & data**
+- Git panel with AI commit messages; GitHub & Bitbucket pull requests and CI (Actions / Pipelines) with logs.
+- Database client for PostgreSQL, MySQL, Oracle and SQL Server with AI-written SQL and read-only connections.
+- API tester with endpoints and JSON bodies generated from the code (Spring, Ktor, FastAPI, Flask, Express, NestJS).
+- Architecture graph and request-flow diagrams (UI → API → service → data → tables), breakpoints along a flow.
+
+**Platform**
+- Installers for Windows, macOS and Linux, automatic updates, declarative plugins (roles, commands, run configs,
+  MCP servers, prompts, themes), first-run onboarding.

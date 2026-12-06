@@ -1,0 +1,38 @@
+{
+  "name": "security-review",
+  "version": "1.0.0",
+  "description": "Adds an independent @security reviewer that checks every change, a secrets scan command and a high-contrast theme.",
+  "author": "openxpy",
+  "contributes": {
+    "roles": [
+      {
+        "id": "security",
+        "name": "Security",
+        "tagline": "Finds security holes",
+        "reviewer": true,
+        "color": "#f85149",
+        "icon": "shield",
+        "prompt": "You are @security: an independent application-security reviewer. In the change, look for injection (SQL, command, template), broken authentication or authorization, secrets or tokens in code or logs, unsafe deserialization, SSRF, path traversal and missing input validation. Only report real, exploitable problems; cite file:line, the attack and the fix."
+      }
+    ],
+    "commands": [
+      {
+        "id": "scan-secrets",
+        "title": "Scan for committed secrets",
+        "command": "git grep -nIiE \"(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*.{8,}\" -- .",
+        "context": ["palette", "file"]
+      }
+    ],
+    "prompts": [
+      { "title": "Threat model", "text": "Make a short threat model of this project: entry points, sensitive data, top 5 risks with file:line." }
+    ],
+    "themes": [
+      {
+        "id": "high-contrast",
+        "name": "High contrast (security-review)",
+        "base": "dark",
+        "colors": { "--bg": "#000000", "--bg-2": "#0b0b0b", "--bg-3": "#161616", "--text": "#ffffff", "--border": "#6e6e6e", "--accent": "#ffd400" }
+      }
+    ]
+  }
+}
