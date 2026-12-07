@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- Theme toggle shows a sun (dark theme) or a moon (light theme).
+- The architecture graph moved from the top bar into the right sidebar as **Graph** (between Search and Git) with a new icon.
+
 ## 0.1.6
 
 - API tests open in the bottom work area (one tab per request; request and response side by side), from **▶ Test API**

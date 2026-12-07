@@ -484,7 +484,7 @@ function useCommands(): Cmd[] {
     { label: 'New Chat', icon: 'add', run: () => void newChat() },
     ...pluginCmds.map(({ p, c }) => ({ label: `${c.title}`, hint: p.manifest.name, icon: 'extensions', run: () => void runPluginCommand(p.id, c.id, { file: getState().activeTab && !/^(sql|api|diff|arch|flow):/.test(getState().activeTab!) ? getState().activeTab! : undefined }) })),
     { label: 'Check for Updates', icon: 'cloud-download', run: () => void window.api.checkUpdates().then((r) => toast(r.status === 'latest' ? `You have the latest version (${r.version})` : r.message || r.status)) },
-    { label: 'Show Architecture Graph', icon: 'type-hierarchy', run: () => openArchitecture() },
+    { label: 'Show Architecture Graph', icon: 'circuit-board', run: () => openArchitecture() },
     ...getState().endpoints.map((e) => ({ label: `Show Request Flow: ${e.method} ${e.path}`, icon: 'git-merge', run: () => openFlow({ method: e.method, path: e.path }) })),
     { label: 'Add Project…', icon: 'folder-opened', run: () => setState({ modal: 'addProject' }) },
     { label: 'Settings', icon: 'settings-gear', hint: `${mod},`, run: () => setState({ modal: 'settings' }) },

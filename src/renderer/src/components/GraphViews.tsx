@@ -228,7 +228,7 @@ export function ArchView() {
   return (
     <div className="graph-view">
       <div className="graph-toolbar">
-        <b><i className="codicon codicon-type-hierarchy" /> Architecture</b>
+        <b><i className="codicon codicon-circuit-board" /> Architecture</b>
         {g && <span className="muted">{g.stats.files} files · {g.stats.lines.toLocaleString()} lines · {g.stats.endpoints} endpoints · {g.tables.length} tables</span>}
         {focus && <button className="chip on" onClick={() => { setFocus(null); setSel(null) }}><i className="codicon codicon-arrow-left" /> All · {focus}</button>}
         <span className="spacer" />

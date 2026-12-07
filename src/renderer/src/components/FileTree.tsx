@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, Fragment } from 'react'
 import type { TreeEntry } from '@shared/types'
-import { useStore, activeProject, openFile, showMenu, addContext, draft, toast, relPath, setState, closeTab, getState, activePlugins, runPluginCommand, type MenuItem, togglePanel, showProjectMenu, gitMenuItems } from '../store'
+import { useStore, activeProject, openFile, showMenu, addContext, draft, toast, relPath, setState, closeTab, getState, activePlugins, runPluginCommand, type MenuItem, togglePanel, showProjectMenu, gitMenuItems, openArchitecture } from '../store'
 import { PANEL_TOOLS, PanelBadge } from './BottomPanel'
 import { fileIcon } from './icons'
 import { GitPanel } from './GitPanel'
@@ -17,6 +17,7 @@ export function RightPanel() {
   const git = useStore((s) => s.gitStatus)
   const changes = git?.isRepo ? git.staged.length + git.unstaged.length + git.conflicts.length : 0
   const showBottom = useStore((s) => s.showBottom)
+  const archOpen = useStore((s) => s.tabs.some((t) => t.kind === 'arch' && t.path === s.activeTab))
   const bottomTab = useStore((s) => s.bottomTab)
   const views: { id: typeof tab; icon: string; label: string; tip: string; badge?: React.ReactNode }[] = [
     { id: 'files', icon: 'files', label: 'Project', tip: 'Project files' },
@@ -28,11 +29,17 @@ export function RightPanel() {
   return (
     <div className="right-panel">
       <div className="tool-hub">
-        {views.map((v) => (
-          <button key={v.id} className={`hub-btn${tab === v.id ? ' active' : ''}`} title={v.id === 'files' && tab === 'files' ? 'Switch, open or close projects' : v.tip}
+        {views.map((v) => (<Fragment key={v.id}>
+          {v.id === 'git' && (
+            <button className={`hub-btn${archOpen ? ' active-doc' : ''}`} title="Architecture graph — how the project fits together (opens in the editor area)" onClick={() => openArchitecture()}>
+              <i className="codicon codicon-circuit-board" /> Graph
+            </button>
+          )}
+          <button className={`hub-btn${tab === v.id ? ' active' : ''}`} title={v.id === 'files' && tab === 'files' ? 'Switch, open or close projects' : v.tip}
             onClick={(e) => { if (v.id === 'files' && tab === 'files') showProjectMenu(e.currentTarget); else setState({ rightTab: v.id }) }}>
             <i className={`codicon codicon-${v.icon}`} /> {v.label}{v.badge}
           </button>
+        </Fragment>
         ))}
         <span className="hub-sep" />
         {PANEL_TOOLS.map((t) => (

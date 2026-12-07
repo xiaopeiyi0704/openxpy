@@ -373,7 +373,7 @@ export function EditorArea() {
               onContextMenu={(e) => tabMenu(e, t.path)}
               title={t.path}
             >
-              {t.kind === 'sql' ? <i className="codicon codicon-database tree-icon" style={{ color: '#6cb6ff' }} /> : t.kind === 'arch' ? <i className="codicon codicon-type-hierarchy tree-icon" style={{ color: '#b47cff' }} /> : t.kind === 'flow' ? <i className="codicon codicon-git-merge tree-icon" style={{ color: '#e5c07b' }} /> : t.kind === 'api' ? <MethodBadge m={t.name.split(' ')[0]} /> : fileIcon(t.name)}
+              {t.kind === 'sql' ? <i className="codicon codicon-database tree-icon" style={{ color: '#6cb6ff' }} /> : t.kind === 'arch' ? <i className="codicon codicon-circuit-board tree-icon" style={{ color: '#b47cff' }} /> : t.kind === 'flow' ? <i className="codicon codicon-git-merge tree-icon" style={{ color: '#e5c07b' }} /> : t.kind === 'api' ? <MethodBadge m={t.name.split(' ')[0]} /> : fileIcon(t.name)}
               <span className="tab-name">{t.kind === 'api' ? t.name.split(' ').slice(1).join(' ') : t.name}</span>
               <button className="tab-close" onClick={(e) => { e.stopPropagation(); closeTab(t.path) }}>
                 <i className="codicon codicon-close" />

@@ -1049,3 +1049,4 @@ button.tree-root .codicon { font-size: 12px !important; }
 .keys-acts .icon-btn { width: 22px; height: 22px; }
 .keys-conflict { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 7px; background: #d2992222; border: 1px solid #d2992255; font-size: 12px; }
 .keys-conflict .codicon { color: var(--warn); }
+.hub-btn.active-doc { color: var(--accent); }

@@ -8,6 +8,7 @@ import { BottomPanel, PANEL_TOOLS } from './components/BottomPanel'
 import { Splitter } from './components/Splitter'
 import { ContextMenu, Toast } from './components/Overlays'
 import { ProjectSwitcher } from './components/ProjectSwitcher'
+import { SunIcon, MoonIcon } from './components/icons'
 import { keyFromEvent, commandsForKey, hintFor } from './keys'
 import { Dialogs } from './components/Dialogs'
 import { RunWidget, LspStatusItem } from './components/RunWidget'
@@ -125,12 +126,11 @@ function TopBar() {
       </button>
       <span className="spacer drag" />
       <RunWidget />
-      <button className="icon-btn arch-btn" title="Architecture graph — how the project fits together" onClick={() => openArchitecture()}><i className="codicon codicon-type-hierarchy" /></button>
       <div className="layout-toggles">
         <button className={`icon-btn${showChat ? ' on' : ''}`} title="Toggle chat" onClick={() => setState({ showChat: !showChat })}><i className="codicon codicon-layout-sidebar-left" /></button>
         <button className={`icon-btn${showBottom ? ' on' : ''}`} title="Toggle panel" onClick={() => setState({ showBottom: !showBottom })}><i className="codicon codicon-layout-panel" /></button>
         <button className={`icon-btn${showFiles ? ' on' : ''}`} title="Toggle project files" onClick={() => setState({ showFiles: !showFiles })}><i className="codicon codicon-layout-sidebar-right" /></button>
-        <button className="icon-btn" title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} onClick={toggleTheme}><i className={`codicon codicon-${theme === 'light' ? 'color-mode' : 'lightbulb'}`} /></button>
+        <button className="icon-btn" title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} onClick={toggleTheme}>{theme === 'light' ? <MoonIcon /> : <SunIcon />}</button>
       </div>
     </div>
   )
