@@ -9,7 +9,7 @@ export interface FlowTarget { method?: string; path?: string; file?: string; lin
 export interface Reveal { path: string; line?: number; endLine?: number; focus?: boolean; nonce: number }
 export type BottomTab = 'run' | 'debug' | 'terminal' | 'problems' | 'hierarchy' | 'ci' | 'reviews'
 export interface HierarchyReq { file: string; line: number; column: number; dir: 'incoming' | 'outgoing'; nonce: number }
-export type Modal = null | 'settings' | 'addProject' | 'quickOpen' | 'commands'
+export type Modal = null | 'settings' | 'addProject' | 'quickOpen' | 'commands' | 'openWhere'
 export interface MenuItem { label: string; icon?: string; hint?: string; danger?: boolean; disabled?: boolean; action?: () => void; separator?: boolean; children?: MenuItem[] }
 
 type ChatMeta = Omit<Chat, 'messages'>
@@ -51,6 +51,12 @@ interface State {
   sizes: { chat: number; files: number; bottom: number; chatList: number }
   modal: Modal
   menu: { x: number; y: number; items: MenuItem[] } | null
+  /** project switcher popover (anchored under the element that opened it) */
+  projectMenu: { x: number; y: number } | null
+  /** "open in this window or a new one?" — the project waiting for the answer */
+  openWhere: { projectId: string; name: string } | null
+  /** Git panel history limited to one file (null = whole repo) */
+  gitHistoryFile: string | null
   toast: { text: string; kind: 'info' | 'error'; nonce: number } | null
   treeNonce: number
   rightTab: 'files' | 'search' | 'git' | 'db' | 'api'
@@ -123,6 +129,9 @@ export const useStore = create<State>(() => ({
   modal: null,
   menu: null,
   toast: null,
+  projectMenu: null,
+  openWhere: null,
+  gitHistoryFile: null,
   treeNonce: 0,
   rightTab: 'files',
   reviews: [],
@@ -171,8 +180,10 @@ export function toast(text: string, kind: 'info' | 'error' = 'info'): void {
 // ---------- boot ----------
 export async function boot(): Promise<void> {
   const st = await window.api.state()
+  const wanted = new URLSearchParams(location.search).get('project')
   const last = localStorage.getItem('openxpy.project')
-  const projectId = st.projects.find((p) => p.id === last)?.id || st.projects[0]?.id || null
+  const open = st.projects.filter((p) => !p.closed)
+  const projectId = st.projects.find((p) => p.id === wanted)?.id || open.find((p) => p.id === last)?.id || open[0]?.id || null
   set({ ready: true, platform: st.platform, homeDir: st.homeDir, settings: st.settings, projects: st.projects })
   if (projectId) await selectProject(projectId)
 
@@ -191,14 +202,21 @@ export async function boot(): Promise<void> {
   initDebugEvents()
   window.api.onUpdate(({ version }) => set({ update: { version } }))
   window.api.onOpenProject(async ({ projectId }) => { set({ projects: (await window.api.state()).projects }); await selectProject(projectId) })
+  // another window opened / closed a project → keep this window's list current
+  window.addEventListener('focus', async () => set({ projects: (await window.api.state()).projects }))
   window.api.onShowFlow(({ projectId, target }) => { if (projectId === get().projectId) openFlow(target) })
   window.api.onLspFilesChanged(() => { for (const t of get().tabs) void reloadIfClean(t.path) })
-  window.api.onIdeOpen((r) => { if (get().settings.followAi || r.focus) void openFile(r.path, r.line, r.endLine, r.focus) })
+  window.api.onIdeOpen((r) => {
+    const p = activeProject()
+    if (!p || !canon(r.path).toLowerCase().startsWith(canon(p.path).toLowerCase())) return
+    if (get().settings.followAi || r.focus) void openFile(r.path, r.line, r.endLine, r.focus)
+  })
 }
 
 // ---------- projects ----------
 export async function selectProject(id: string): Promise<void> {
   if (get().projectId === id) return
+  localStorage.setItem('openxpy.project', id)
   // close editors of the previous project (keeping unsaved ones would be surprising across projects)
   for (const t of get().tabs) if (!isDirty(t.path)) disposeModel(t.path)
   set({ projectId: id, tabs: [], activeTab: null, chat: null, chats: [], composerContext: [], composerAttachments: [], composerQuote: null, reviews: [], treeNonce: Date.now() })
@@ -216,13 +234,86 @@ export async function selectProject(id: string): Promise<void> {
   else await newChat()
 }
 
+export const openProjects = (s: State = get()) => s.projects.filter((p) => !p.closed)
+
 export async function addProjectFromFolder(dir?: string | null): Promise<void> {
   const folder = dir ?? (await window.api.pickFolder())
   if (!folder) return
   const p = await window.api.addProject(folder)
-  set((s) => ({ projects: s.projects.some((x) => x.id === p.id) ? s.projects : [...s.projects, p], modal: null }))
-  await selectProject(p.id)
-  toast(`Added ${p.name}`)
+  set((s) => ({ projects: s.projects.some((x) => x.id === p.id) ? s.projects.map((x) => (x.id === p.id ? p : x)) : [...s.projects, p], modal: null }))
+  askWhereToOpen(p.id)
+}
+
+/** Open a project: straight here when this window is empty or already shows it, otherwise ask "this window or a new one?". */
+export function askWhereToOpen(id: string): void {
+  const p = get().projects.find((x) => x.id === id)
+  if (!p) return
+  if (!get().projectId || get().projectId === id) { void openProjectHere(id); return }
+  set({ openWhere: { projectId: id, name: p.name }, modal: 'openWhere', projectMenu: null })
+}
+export async function openProjectHere(id: string): Promise<void> {
+  const p = get().projects.find((x) => x.id === id)
+  if (p?.closed) await reopenProject(id)
+  set({ modal: null, openWhere: null, projectMenu: null })
+  await selectProject(id)
+}
+export async function openProjectInNewWindow(id: string): Promise<void> {
+  const p = get().projects.find((x) => x.id === id)
+  if (p?.closed) await reopenProject(id)
+  set({ modal: null, openWhere: null, projectMenu: null })
+  await window.api.newWindow(id)
+}
+async function reopenProject(id: string): Promise<void> {
+  const np = await window.api.setProjectClosed(id, false)
+  if (np) set((s) => ({ projects: s.projects.map((x) => (x.id === id ? np : x)) }))
+}
+
+/** Close a project: it leaves the open list (its chats stay and come back when reopened). */
+export async function closeProject(id: string): Promise<void> {
+  const np = await window.api.setProjectClosed(id, true)
+  if (np) set((s) => ({ projects: s.projects.map((x) => (x.id === id ? np : x)) }))
+  if (get().projectId !== id) return
+  const next = openProjects()[0]
+  for (const t of get().tabs) if (!isDirty(t.path)) disposeModel(t.path)
+  if (next) { set({ projectId: null }); await selectProject(next.id) }
+  else set({ projectId: null, tabs: [], activeTab: null, chat: null, chats: [], chatTabs: [], reviews: [] })
+}
+
+export function showProjectMenu(el: HTMLElement): void {
+  const r = el.getBoundingClientRect()
+  set({ projectMenu: { x: r.left, y: r.bottom + 4 } })
+}
+
+/** Light ⇄ dark. */
+export function toggleTheme(): void {
+  const s = get().settings
+  void saveSettings({ ...s, theme: s.theme === 'light' ? 'dark' : 'light' })
+}
+
+// ---------- git from a file (right-click menus) ----------
+export function gitMenuItems(file: string, line?: number): MenuItem[] {
+  const p = activeProject()
+  if (!p) return []
+  return [
+    { label: 'Show changes (vs last commit)', icon: 'diff', action: () => void openDiff(file) },
+    { label: 'File history', icon: 'history', action: () => showFileHistory(file) },
+    ...(line ? [{ label: 'Who changed this line', icon: 'person', action: () => void blameLine(file, line) }] : []),
+    { separator: true, label: '' },
+    { label: 'Git status (all changes)', icon: 'source-control', action: () => { set({ showFiles: true, rightTab: 'git', gitHistoryFile: null }); void refreshGit() } },
+    { label: 'Project history', icon: 'git-commit', action: () => set({ showFiles: true, rightTab: 'git', gitHistoryFile: '' }) }
+  ]
+}
+/** Git panel → History, limited to one file ('' = the whole project). */
+export function showFileHistory(file: string): void {
+  set({ showFiles: true, rightTab: 'git', gitHistoryFile: file })
+}
+async function blameLine(file: string, line: number): Promise<void> {
+  const p = activeProject()
+  if (!p) return
+  const b = await window.api.gitBlameLine(p.path, file, line)
+  if (!b) { toast('No git history for this line (not committed yet?)'); return }
+  if (/^0+$/.test(b.hash)) { toast(`Line ${line}: changed by you, not committed yet`); return }
+  toast(`Line ${line}: ${b.author}, ${new Date(b.date).toLocaleDateString()} — "${b.subject}" (${b.hash.slice(0, 7)})`)
 }
 
 export async function removeProject(id: string): Promise<void> {

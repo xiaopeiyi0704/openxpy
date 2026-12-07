@@ -82,12 +82,24 @@ export async function saveSettings(s: Settings): Promise<Settings> {
 export async function addProject(dir: string): Promise<Project> {
   const abs = path.resolve(dir)
   const existing = config.projects.find((p) => path.resolve(p.path) === abs)
-  if (existing) return existing
+  if (existing) {
+    if (existing.closed) { delete existing.closed; await saveConfig() }
+    return existing
+  }
   const det = await detectProject(abs)
   const project: Project = { id: crypto.randomUUID(), name: path.basename(abs), path: abs, ...det, addedAt: Date.now() }
   config.projects.push(project)
   await saveConfig()
   return project
+}
+
+export async function setProjectClosed(id: string, closed: boolean): Promise<Project | undefined> {
+  const p = getProject(id)
+  if (!p) return
+  if (closed) p.closed = true
+  else delete p.closed
+  await saveConfig()
+  return p
 }
 
 export async function refreshProject(id: string): Promise<Project | undefined> {

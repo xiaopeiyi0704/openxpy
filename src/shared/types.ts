@@ -52,6 +52,8 @@ export interface Project {
   buildTools: string[]
   gitRemote?: string
   addedAt: number
+  /** closed = not in the "open projects" list any more; kept so its chats and settings come back when reopened */
+  closed?: boolean
   run?: ProjectRunSettings
   breakpoints?: Breakpoint[]
   db?: DbConnection[]

@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import path from 'node:path'
 import os from 'node:os'
 import type { ContextItem, IdeContext, LspLang, OpenRequest, Project, ProjectRunSettings, RunConfig, Settings } from '@shared/types'
-import { saveChat, updateProjectRun, projectRun, getProject, initStore, getProjects, getSettings, saveSettings, addProject, removeProject, refreshProject, updateProject, listChats, newChat, deleteChat, listReviews } from './store'
+import { saveChat, updateProjectRun, projectRun, getProject, initStore, getProjects, getSettings, saveSettings, addProject, removeProject, setProjectClosed, refreshProject, updateProject, listChats, newChat, deleteChat, listReviews } from './store'
 import { listDir, readFile, writeFile, createEntry, renameEntry, trashEntry, listAllFiles, searchText } from './files'
 import { createTerminal, writeTerminal, resizeTerminal, killTerminal, killAllTerminals } from './terminal'
 import { startIdeBridge } from './ideBridge'
@@ -72,9 +72,11 @@ function broadcast(channel: string, payload: unknown): void {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload)
 }
 
-function createWindow(): void {
+/** A window shows one project; `projectId` picks it for a new window (otherwise the last used one). */
+function createWindow(projectId?: string): BrowserWindow {
   const settings = getSettings()
-  win = new BrowserWindow({
+  const prev = BrowserWindow.getFocusedWindow()
+  const w = new BrowserWindow({
     width: 1600,
     height: 980,
     minWidth: 960,
@@ -92,12 +94,19 @@ function createWindow(): void {
       nodeIntegration: false
     }
   })
-  win.once('ready-to-show', () => win?.show())
+  win = w
+  // cascade new windows a little so they don't sit exactly on top of each other
+  if (prev) { const [x, y] = prev.getPosition(); w.setPosition(x + 28, y + 28) }
+  w.once('ready-to-show', () => w.show())
+  w.on('focus', () => { win = w })
+  w.on('closed', () => { if (win === w) win = BrowserWindow.getAllWindows()[0] || null })
   // external links open in the system browser, never inside the app
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) void shell.openExternal(url); return { action: 'deny' } })
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('http://localhost') && !url.startsWith('file:')) { e.preventDefault(); void shell.openExternal(url) } })
-  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else void win.loadFile(path.join(__dirname, '../renderer/index.html'))
+  w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) void shell.openExternal(url); return { action: 'deny' } })
+  w.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('http://localhost') && !url.startsWith('file:')) { e.preventDefault(); void shell.openExternal(url) } })
+  const query = projectId ? { project: projectId } : undefined
+  if (process.env.ELECTRON_RENDERER_URL) void w.loadURL(process.env.ELECTRON_RENDERER_URL + (projectId ? `?project=${encodeURIComponent(projectId)}` : ''))
+  else void w.loadFile(path.join(__dirname, '../renderer/index.html'), query ? { query } : undefined)
+  return w
 }
 
 function registerIpc(): void {
@@ -146,6 +155,8 @@ function registerIpc(): void {
     return { project: await addProject(r.dir) }
   })
   h('project:remove', (_e, id: string) => removeProject(id))
+  h('project:setClosed', (_e, id: string, closed: boolean) => setProjectClosed(id, closed))
+  h('app:newWindow', (_e, projectId?: string) => { createWindow(projectId) })
   h('project:refresh', (_e, id: string) => refreshProject(id))
   h('project:rename', (_e, id: string, name: string) => updateProject(id, { name }))
   h('project:git', (_e, dir: string) => gitInfo(dir))
@@ -291,6 +302,7 @@ function registerIpc(): void {
   h('git:checkout', (_e, cwd: string, branch: string, create: boolean) => gitx.checkout(cwd, branch, create))
   h('git:log', (_e, cwd: string, limit: number, file?: string) => gitx.log(cwd, limit, file))
   h('git:show', (_e, cwd: string, rev: string, file: string) => gitx.showFile(cwd, rev, file))
+  h('git:blameLine', (_e, cwd: string, file: string, line: number) => gitx.blameLine(cwd, file, line))
   h('git:commitFiles', (_e, cwd: string, hash: string) => gitx.commitFiles(cwd, hash))
   h('git:identity', (_e, cwd: string) => gitx.identity(cwd))
   h('git:setIdentity', (_e, name: string, email: string) => gitx.setIdentity(name, email))
@@ -363,7 +375,8 @@ function registerIpc(): void {
 async function openFolders(folders: string[]): Promise<void> {
   for (const f of folders) {
     const p = await addProject(f)
-    broadcast('app:openProject', { projectId: p.id })
+    const target = BrowserWindow.getFocusedWindow() || win
+    target?.webContents.send('app:openProject', { projectId: p.id })
   }
 }
 

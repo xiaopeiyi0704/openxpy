@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import type { GitInfo } from '@shared/types'
-import { type BottomTab, useStore, setState, getState, activeProject, selectProject, showMenu, saveFile, addProjectFromFolder, activeSession, debugControl, startDebug, openArchitecture, activePlugins } from './store'
+import { type BottomTab, useStore, setState, getState, activeProject, selectProject, showMenu, saveFile, addProjectFromFolder, activeSession, debugControl, startDebug, openArchitecture, activePlugins, showProjectMenu, toggleTheme, askWhereToOpen } from './store'
 import { ChatPanel } from './components/ChatPanel'
 import { EditorArea } from './components/EditorArea'
 import { RightPanel } from './components/FileTree'
 import { BottomPanel, PANEL_TOOLS } from './components/BottomPanel'
 import { Splitter } from './components/Splitter'
 import { ContextMenu, Toast } from './components/Overlays'
+import { ProjectSwitcher } from './components/ProjectSwitcher'
 import { Dialogs } from './components/Dialogs'
 import { RunWidget, LspStatusItem } from './components/RunWidget'
 import { RunDialog } from './components/RunPanel'
 
 export function App() {
   const ready = useStore((s) => s.ready)
-  const projects = useStore((s) => s.projects)
+  const projectId = useStore((s) => s.projectId)
   const { showChat, showChatList, showFiles, showBottom, sizes } = useStore()
   const theme = useStore((s) => s.settings.theme)
   const start = useRef({ chat: 0, files: 0, bottom: 0 })
@@ -31,7 +32,7 @@ export function App() {
   useGlobalKeys()
 
   if (!ready) return <div className="boot">openxpy</div>
-  if (!projects.length) return <><FirstRun /><Dialogs /><ContextMenu /><Toast /></>
+  if (!projectId) return <><FirstRun /><Dialogs /><ContextMenu /><ProjectSwitcher /><Toast /></>
 
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
   return (
@@ -68,6 +69,7 @@ export function App() {
       <Dialogs />
       <RunDialogHost />
       <ContextMenu />
+      <ProjectSwitcher />
       <Toast />
     </div>
   )
@@ -99,16 +101,12 @@ function TopBar() {
   const project = useStore(activeProject)
   const projects = useStore((s) => s.projects)
   const { showChat, showFiles, showBottom } = useStore()
+  const theme = useStore((s) => s.settings.theme)
   const mac = useStore((s) => s.platform === 'darwin')
   return (
     <div className={`topbar${mac ? ' mac' : ''}`}>
       <div className="brand">open<span>xpy</span></div>
-      <button className="project-switch" onClick={(e) => showMenu(e, [
-        ...projects.map((p) => ({ label: p.name, hint: [...p.languages].slice(0, 3).join(' · '), icon: p.id === project?.id ? 'check' : 'repo', action: () => void selectProject(p.id) })),
-        { separator: true, label: '' },
-        { label: 'Add project…', icon: 'add', action: () => setState({ modal: 'addProject' }) },
-        { label: 'Manage projects…', icon: 'settings-gear', action: () => setState({ modal: 'settings' }) }
-      ])}>
+      <button className="project-switch" title="Switch, open or close projects" onClick={(e) => showProjectMenu(e.currentTarget)}>
         <i className="codicon codicon-repo" /> <b>{project?.name || 'Select project'}</b> <i className="codicon codicon-chevron-down" />
       </button>
       {project && <div className="lang-tags">{[...project.languages, ...project.buildTools].slice(0, 6).map((t) => <span key={t} className="tag">{t}</span>)}</div>}
@@ -123,6 +121,7 @@ function TopBar() {
         <button className={`icon-btn${showChat ? ' on' : ''}`} title="Toggle chat" onClick={() => setState({ showChat: !showChat })}><i className="codicon codicon-layout-sidebar-left" /></button>
         <button className={`icon-btn${showBottom ? ' on' : ''}`} title="Toggle panel" onClick={() => setState({ showBottom: !showBottom })}><i className="codicon codicon-layout-panel" /></button>
         <button className={`icon-btn${showFiles ? ' on' : ''}`} title="Toggle project files" onClick={() => setState({ showFiles: !showFiles })}><i className="codicon codicon-layout-sidebar-right" /></button>
+        <button className="icon-btn" title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} onClick={toggleTheme}><i className={`codicon codicon-${theme === 'light' ? 'color-mode' : 'lightbulb'}`} /></button>
         <button className="icon-btn" title="Settings" onClick={() => setState({ modal: 'settings' })}><i className="codicon codicon-settings-gear" /></button>
       </div>
     </div>
@@ -167,8 +166,19 @@ function StatusBar() {
 }
 
 function FirstRun() {
+  const recent = useStore((s) => s.projects)
   return (
     <div className="first-run">
+      {recent.length > 0 && (
+        <div className="recent-projects">
+          <div className="recent-head">Recent projects</div>
+          {[...recent].sort((a, b) => b.addedAt - a.addedAt).slice(0, 8).map((p) => (
+            <button key={p.id} className="recent-row" title={p.path} onClick={() => askWhereToOpen(p.id)}>
+              <i className="codicon codicon-repo" /><b>{p.name}</b><span>{p.path}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="welcome-logo big">open<span>xpy</span></div>
       <p className="welcome-sub">The AI-first IDE. Chat with your codebase on the left, a real IDE on the right — and they work together.</p>
       <div className="first-actions">

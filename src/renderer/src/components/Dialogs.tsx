@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AccountStatus, HostKind, ProviderConfig, ProviderKind, RoleId, Settings } from '@shared/types'
-import { useStore, setState, saveSettings, addProjectFromFolder, activeProject, openFile, toast, selectProject, getState, newChat, removeProject, openArchitecture, openFlow, activePlugins, runPluginCommand, refreshPlugins } from '../store'
+import { useStore, setState, saveSettings, addProjectFromFolder, activeProject, openFile, toast, selectProject, getState, newChat, removeProject, openArchitecture, openFlow, activePlugins, runPluginCommand, refreshPlugins, askWhereToOpen, openProjects } from '../store'
 import { Modal } from './Overlays'
 import { roleUi, allRoleIds } from './roles'
 import { fileIcon } from './icons'
+import { OpenWhereDialog } from './ProjectSwitcher'
 
 export function Dialogs() {
   const modal = useStore((s) => s.modal)
@@ -11,6 +12,7 @@ export function Dialogs() {
   if (modal === 'settings') return <SettingsDialog onClose={close} />
   if (modal === 'addProject') return <AddProjectDialog onClose={close} />
   if (modal === 'quickOpen' || modal === 'commands') return <Palette mode={modal} onClose={close} />
+  if (modal === 'openWhere') return <OpenWhereDialog />
   return null
 }
 
@@ -332,7 +334,7 @@ function AddProjectDialog({ onClose }: { onClose: () => void }) {
     setBusy(false)
     if (r.error || !r.project) { setError(r.error || 'Clone failed'); return }
     setState((s) => ({ projects: [...s.projects.filter((x) => x.id !== r.project!.id), r.project!], modal: null }))
-    await selectProject(r.project.id)
+    askWhereToOpen(r.project.id)
     toast(`Cloned ${r.project.name}`)
   }
 
@@ -385,7 +387,7 @@ function useCommands(): Cmd[] {
     { label: 'Search in Project', icon: 'search', hint: `${mod}Shift+F`, run: () => setState({ showFiles: true, rightTab: 'search' }) },
     { label: 'New Terminal', icon: 'terminal', run: () => window.dispatchEvent(new CustomEvent('openxpy:terminal', { detail: activeProject()?.path })) },
     { label: 'Toggle Light/Dark Theme', icon: 'color-mode', run: () => { const s = getState().settings; void saveSettings({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' }) } },
-    ...projects.map((p) => ({ label: `Switch to Project: ${p.name}`, icon: 'repo', run: () => void selectProject(p.id) }))
+    ...projects.filter((p) => !p.closed).map((p) => ({ label: `Switch to Project: ${p.name}`, icon: 'repo', run: () => void selectProject(p.id) }))
   ]
 }
 

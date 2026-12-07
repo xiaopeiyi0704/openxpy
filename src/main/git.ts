@@ -180,6 +180,16 @@ export async function log(cwd: string, limit = 100, file?: string): Promise<GitC
   })
 }
 
+/** The commit that last changed one line (git blame). */
+export async function blameLine(cwd: string, file: string, line: number): Promise<{ hash: string; author: string; date: number; subject: string } | null> {
+  const rel = nodePath.isAbsolute(file) ? nodePath.relative(cwd, file) : file
+  const r = await gitq(cwd, ['blame', '--porcelain', '-L', `${line},${line}`, '--', rel.split(nodePath.sep).join('/')])
+  if (r.code !== 0) return null
+  const hash = r.out.split(' ')[0]
+  const field = (k: string) => r.out.match(new RegExp(`^${k} (.*)$`, 'm'))?.[1] || ''
+  return { hash, author: field('author'), date: Number(field('author-time')) * 1000, subject: field('summary') }
+}
+
 /** Content of a file at a revision ('' when it doesn't exist there — e.g. a new file). */
 export async function showFile(cwd: string, rev: string, file: string): Promise<string> {
   const rel = nodePath.isAbsolute(file) ? nodePath.relative(cwd, file) : file

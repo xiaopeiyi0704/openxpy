@@ -15,6 +15,9 @@ export function GitPanel() {
   const [busy, setBusy] = useState<string | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const historyFile = useStore((s) => s.gitHistoryFile)
+  // "File history" / "Project history" from a right-click menu opens the History section
+  useEffect(() => { if (historyFile !== null) setShowHistory(true) }, [historyFile])
   const [newBranch, setNewBranch] = useState<string | null>(null)
 
   useEffect(() => {
@@ -129,9 +132,9 @@ export function GitPanel() {
         {st.staged.length > 0 && <ChangeList title="Staged (will be committed)" kind="staged" items={st.staged} cwd={cwd} act={act} />}
         {st.unstaged.length > 0 && <ChangeList title={st.staged.length ? 'Not staged' : 'Changes'} kind="unstaged" items={st.unstaged} cwd={cwd} act={act} />}
         <div className="git-section-head clickable" onClick={() => setShowHistory(!showHistory)}>
-          <i className={`codicon codicon-chevron-${showHistory ? 'down' : 'right'}`} /> History
+          <i className={`codicon codicon-chevron-${showHistory ? 'down' : 'right'}`} /> History{historyFile ? <span className="history-file" title={historyFile}> · {historyFile.split(/[\\/]/).pop()} <i className="codicon codicon-close" title="Show the whole project" onClick={(e) => { e.stopPropagation(); setState({ gitHistoryFile: '' }) }} /></span> : null}
         </div>
-        {showHistory && <History cwd={cwd} />}
+        {showHistory && <History cwd={cwd} file={historyFile || undefined} />}
       </div>
     </div>
   )
@@ -188,23 +191,23 @@ function ChangeList({ title, kind, items, cwd, act }: { title: string; kind: 'st
   )
 }
 
-function History({ cwd }: { cwd: string }) {
+function History({ cwd, file }: { cwd: string; file?: string }) {
   const [commits, setCommits] = useState<GitCommit[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [files, setFiles] = useState<GitFileChange[]>([])
   const branch = useStore((s) => s.gitStatus?.branch)
   const head = useRef('')
-  useEffect(() => { void window.api.gitLog(cwd, 80).then(setCommits) }, [cwd, branch, useStore.getState().gitStatus?.ahead])
+  useEffect(() => { setCommits(null); void window.api.gitLog(cwd, 80, file).then(setCommits) }, [cwd, file, branch, useStore.getState().gitStatus?.ahead])
   useEffect(() => { if (open) void window.api.gitCommitFiles(cwd, open).then(setFiles) }, [open])
   if (!commits) return <div className="empty-hint">Loading…</div>
-  if (!commits.length) return <div className="empty-hint">No commits yet.</div>
+  if (!commits.length) return <div className="empty-hint">{file ? 'No commits touch this file yet.' : 'No commits yet.'}</div>
   head.current = commits[0].hash
   const sep = cwd.includes('\\') ? '\\' : '/'
   return (
     <div className="history">
       {commits.map((c) => (
         <div key={c.hash}>
-          <div className={`commit-row${open === c.hash ? ' open' : ''}`} onClick={() => setOpen(open === c.hash ? null : c.hash)} title={`${c.hash}\n${c.author} · ${new Date(c.date).toLocaleString()}`}
+          <div className={`commit-row${open === c.hash ? ' open' : ''}`} onClick={() => (file ? void openDiff(file, { leftRev: `${c.hash}^`, rightRev: c.hash, title: `${file.split(/[\\/]/).pop()} — ${c.subject.slice(0, 40)}` }) : setOpen(open === c.hash ? null : c.hash))} title={`${c.hash}\n${c.author} · ${new Date(c.date).toLocaleString()}`}
             onContextMenu={(e) => showMenu(e, [
               { label: 'Copy commit hash', icon: 'copy', action: () => navigator.clipboard.writeText(c.hash) },
               { label: 'Explain this commit (AI)', icon: 'sparkle', action: () => draft(`Explain what commit ${c.short} ("${c.subject}") changed and why (use git show ${c.short}).`) }

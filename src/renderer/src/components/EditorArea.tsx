@@ -1,6 +1,6 @@
 import { useEffect, useRef, useMemo } from 'react'
 import { monaco, getModel, isDirty, fsOf } from '../monaco'
-import { useStore, closeTab, saveFile, markDirty, showMenu, addContext, draft, relPath, setState, getState, showHierarchy, openFlow, activePlugins, runPluginCommand, openApiRequest, requestFromEndpoint, refreshEndpoints, type MenuItem } from '../store'
+import { useStore, closeTab, saveFile, markDirty, showMenu, addContext, draft, relPath, setState, getState, showHierarchy, openFlow, activePlugins, runPluginCommand, openApiRequest, requestFromEndpoint, refreshEndpoints, gitMenuItems, type MenuItem } from '../store'
 import type { ApiEndpoint } from '@shared/types'
 import { canon } from '../monaco'
 import { fileIcon } from './icons'
@@ -138,6 +138,7 @@ function editorMenu(ed: monaco.editor.IStandaloneCodeEditor, pluginItems: MenuIt
     { label: 'Quick fix…', icon: 'lightbulb', hint: `${mod}.`, action: run('editor.action.quickFix') },
     { label: 'Format document', icon: 'list-flat', hint: 'Shift+Alt+F', action: run('editor.action.formatDocument') }
   ] })
+  if (file && !/^(sql|api|diff|arch|flow):/.test(file)) items.push({ label: 'Git', icon: 'source-control', children: gitMenuItems(file, pos.lineNumber) })
   if (pluginItems.length) items.push({ label: 'Plugins', icon: 'extensions', children: pluginItems })
   items.push({ separator: true, label: '' })
   items.push({ label: hasSel ? 'Add selection to chat' : 'Add this line to chat', icon: 'add', action: () => askAbout(ed, () => getState().composerDraft?.text || '') })

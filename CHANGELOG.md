@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.5
+
+- Several projects at once: opening a folder asks **This window** or **New window**. The project switcher (top bar, the project
+  name above the file tree, or the Project button) lists open projects — switch, open in a new window, or close (×).
+  Closed projects move to *Recently closed* and keep their chats; each window shows its own project.
+- Chats always belong to their project: each project has its own chat list and open chat tabs.
+- Light / dark theme toggle in the top bar.
+- **Git** submenu in the editor and file-tree right-click menus: show changes, file history (Git panel history limited to that
+  file; click a commit to see the diff), who changed this line, git status, project history.
+- File-tree right-click menu grouped as well (AI ▸, Git ▸, Plugins ▸).
+
 ## 0.1.4
 
 - Editor right-click menu reorganized into submenus: **Go to**, **Code flow**, **AI**, **Refactor** (+ Plugins). Code flow

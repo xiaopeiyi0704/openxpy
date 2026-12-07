@@ -94,6 +94,9 @@ Must work on Windows AND macOS. Fixing one OS must not regress the other.
 - In patch scripts, `String.replace` treats `$&`/`$1` in the replacement specially — use split/join or a replacer function.
 - zustand selectors must return stable references: never `useStore((s) => list.flatMap(...))` — React 19 loops forever and the
   window goes blank. Select the stable slice (`s.plugins`) and derive with useMemo.
+- Multi-window: `createWindow(projectId)` loads the renderer with `?project=<id>`; `win` = last focused window (dialogs use it).
+  Events that target one project (`ide:open`, `app:openProject`) must not switch every window — filter by project / send to the
+  focused window. Projects are never deleted on close: `closed: true` keeps the id, so chats come back on reopen.
 - UI text in English; handle IME (`isComposing`) on Enter.
 - UX rule (Peiyi): show things on demand, not as permanent clutter. The editor right-click menu is ours (`contextmenu: false`,
   `editorMenu()` in EditorArea.tsx): grouped submenus (Go to / Code flow / AI / Refactor / Plugins); Code flow only on a

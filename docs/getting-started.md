@@ -25,6 +25,10 @@ openxpy updates itself: new versions download in the background and install when
 Click **Open a project folder** (or **Clone from GitHub / Bitbucket** and paste a URL). From a terminal you can also run
 `openxpy path/to/project`.
 
+Opening another folder asks **This window** or **New window**. Click the project name (top bar or above the file tree) to
+switch between open projects, open one in a new window, or close it — closed projects keep their chats under *Recently closed*.
+Chats belong to their project.
+
 openxpy detects the languages and build tools and offers what to run. If something is missing (a Python virtualenv,
 `node_modules`, Gradle, Maven, a JDK), a yellow **Setup** button appears in the top bar — click it.
 

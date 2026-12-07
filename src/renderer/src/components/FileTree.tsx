@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TreeEntry } from '@shared/types'
-import { useStore, activeProject, openFile, showMenu, addContext, draft, toast, relPath, setState, closeTab, getState, activePlugins, runPluginCommand, type MenuItem, togglePanel } from '../store'
+import { useStore, activeProject, openFile, showMenu, addContext, draft, toast, relPath, setState, closeTab, getState, activePlugins, runPluginCommand, type MenuItem, togglePanel, showProjectMenu, gitMenuItems } from '../store'
 import { PANEL_TOOLS, PanelBadge } from './BottomPanel'
 import { fileIcon } from './icons'
 import { GitPanel } from './GitPanel'
@@ -29,7 +29,8 @@ export function RightPanel() {
     <div className="right-panel">
       <div className="tool-hub">
         {views.map((v) => (
-          <button key={v.id} className={`hub-btn${tab === v.id ? ' active' : ''}`} title={v.tip} onClick={() => setState({ rightTab: v.id })}>
+          <button key={v.id} className={`hub-btn${tab === v.id ? ' active' : ''}`} title={v.id === 'files' && tab === 'files' ? 'Switch, open or close projects' : v.tip}
+            onClick={(e) => { if (v.id === 'files' && tab === 'files') showProjectMenu(e.currentTarget); else setState({ rightTab: v.id }) }}>
             <i className={`codicon codicon-${v.icon}`} /> {v.label}{v.badge}
           </button>
         ))}
@@ -123,13 +124,19 @@ function FileTree() {
     const rel = relPath(entry.path)
     const items: MenuItem[] = [
       ...(!entry.dir ? [{ label: 'Open', icon: 'go-to-file', action: () => openFile(entry.path) }] : []),
-      { label: 'Ask AI about this', icon: 'sparkle', action: () => { addContext({ kind: 'file', label: rel, path: entry.path }); draft(`Explain what \`${rel}\` does and how it fits into the project.`) } },
-      { label: 'Add to chat context', icon: 'add', action: () => addContext({ kind: 'file', label: rel, path: entry.path }) },
-      ...(!entry.dir ? [
-        { label: 'Find callers & usages (AI)', icon: 'references', action: () => draft(`Find who calls / uses the code in \`${rel}\`. List each caller as file:line and open the most important one.`) },
-        { label: 'Review this file (@qa)', icon: 'beaker', action: () => draft(`@qa review \`${rel}\` for bugs, edge cases and missing tests.`) }
-      ] : []),
-      ...activePlugins().flatMap((p) => (p.manifest.contributes?.commands || []).filter((c) => c.context?.includes('file')).map((c) => ({ label: c.title, icon: 'extensions', hint: p.manifest.name, action: () => void runPluginCommand(p.id, c.id, { file: entry.path, fileDir: dir, fileName: entry.name }) }))),
+      { label: 'AI', icon: 'sparkle', children: [
+        { label: 'Explain this', icon: 'book', action: () => { addContext({ kind: 'file', label: rel, path: entry.path }); draft(`Explain what \`${rel}\` does and how it fits into the project.`) } },
+        ...(!entry.dir ? [
+          { label: 'Find callers & usages', icon: 'references', action: () => draft(`Find who calls / uses the code in \`${rel}\`. List each caller as file:line and open the most important one.`) },
+          { label: 'Review this file (@qa)', icon: 'beaker', action: () => draft(`@qa review \`${rel}\` for bugs, edge cases and missing tests.`) }
+        ] : [])
+      ] },
+      ...(!entry.dir ? [{ label: 'Git', icon: 'source-control', children: gitMenuItems(entry.path) }] : []),
+      ...(() => {
+        const cmds = activePlugins().flatMap((p) => (p.manifest.contributes?.commands || []).filter((c) => c.context?.includes('file')).map((c) => ({ label: c.title, icon: 'extensions', hint: p.manifest.name, action: () => void runPluginCommand(p.id, c.id, { file: entry.path, fileDir: dir, fileName: entry.name }) })))
+        return cmds.length ? [{ label: 'Plugins', icon: 'extensions', children: cmds }] : []
+      })(),
+      { label: 'Add to chat', icon: 'add', action: () => addContext({ kind: 'file', label: rel, path: entry.path }) },
       { separator: true, label: '' },
       { label: 'New File…', icon: 'new-file', action: () => { setExpanded((s) => new Set([...s, dir])); setEdit({ kind: 'new-file', dir }) } },
       { label: 'New Folder…', icon: 'new-folder', action: () => { setExpanded((s) => new Set([...s, dir])); setEdit({ kind: 'new-folder', dir }) } },
@@ -195,7 +202,7 @@ function FileTree() {
   return (
     <div className="tree">
       <div className="tree-head">
-        <span className="tree-root" title={project.path}>{project.name}</span>
+        <button className="tree-root" title={`${project.path}\nSwitch, open or close projects`} onClick={(e) => showProjectMenu(e.currentTarget)}>{project.name} <i className="codicon codicon-chevron-down" /></button>
         <span className="spacer" />
         <button className="icon-btn" title="New File" onClick={() => setEdit({ kind: 'new-file', dir: project.path })}><i className="codicon codicon-new-file" /></button>
         <button className="icon-btn" title="New Folder" onClick={() => setEdit({ kind: 'new-folder', dir: project.path })}><i className="codicon codicon-new-folder" /></button>
