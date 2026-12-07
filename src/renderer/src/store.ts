@@ -1,13 +1,14 @@
 import { create } from 'zustand'
 import type { Attachment, ChatMessage, Quote, PluginInfo, ApiEndpoint, ApiRequest, DbConnection, Breakpoint, Chat, ChatEvent, ContextItem, DebugSessionState, Diagnostic, GitStatus, LspStatus, Project, Review, RunConfig, RunState, Settings, Snapshot } from '@shared/types'
 import { ensureModel, isDirty, saveModel, disposeModel, reloadIfClean, canon } from './monaco'
+import { applyKeybindings } from './keys'
 
 export interface DiffSpec { file: string; leftText: string; leftLabel: string; rightText?: string; rightLabel: string }
 export interface Tab { path: string; name: string; binary?: boolean; tooLarge?: boolean; diff?: DiffSpec; kind?: 'sql' | 'api' | 'arch' | 'flow'; connId?: string; reqId?: string; flowTarget?: FlowTarget }
 export interface UiRole { id: string; name: string; tagline: string; reviewer: boolean; builtin: boolean; color?: string; icon?: string; plugin?: string }
 export interface FlowTarget { method?: string; path?: string; file?: string; line?: number }
 export interface Reveal { path: string; line?: number; endLine?: number; focus?: boolean; nonce: number }
-export type BottomTab = 'run' | 'debug' | 'terminal' | 'problems' | 'hierarchy' | 'ci' | 'reviews'
+export type BottomTab = 'run' | 'debug' | 'terminal' | 'problems' | 'hierarchy' | 'ci' | 'reviews' | 'api'
 export interface HierarchyReq { file: string; line: number; column: number; dir: 'incoming' | 'outgoing'; nonce: number }
 export type Modal = null | 'settings' | 'addProject' | 'quickOpen' | 'commands' | 'openWhere'
 export interface MenuItem { label: string; icon?: string; hint?: string; danger?: boolean; disabled?: boolean; action?: () => void; separator?: boolean; children?: MenuItem[] }
@@ -53,6 +54,11 @@ interface State {
   menu: { x: number; y: number; items: MenuItem[] } | null
   /** project switcher popover (anchored under the element that opened it) */
   projectMenu: { x: number; y: number } | null
+  /** Settings is recording a new shortcut: global shortcuts pause */
+  capturingKey: boolean
+  /** API requests open in the bottom work area: their keys (in draftRequests) and the one showing */
+  apiTabs: { key: string; method: string; name: string }[]
+  apiActive: string | null
   /** "open in this window or a new one?" — the project waiting for the answer */
   openWhere: { projectId: string; name: string } | null
   /** Git panel history limited to one file (null = whole repo) */
@@ -130,6 +136,9 @@ export const useStore = create<State>(() => ({
   menu: null,
   toast: null,
   projectMenu: null,
+  capturingKey: false,
+  apiTabs: [],
+  apiActive: null,
   openWhere: null,
   gitHistoryFile: null,
   treeNonce: 0,
@@ -184,6 +193,7 @@ export async function boot(): Promise<void> {
   const last = localStorage.getItem('openxpy.project')
   const open = st.projects.filter((p) => !p.closed)
   const projectId = st.projects.find((p) => p.id === wanted)?.id || open.find((p) => p.id === last)?.id || open[0]?.id || null
+  applyKeybindings(st.settings.keybindings)
   set({ ready: true, platform: st.platform, homeDir: st.homeDir, settings: st.settings, projects: st.projects })
   if (projectId) await selectProject(projectId)
 
@@ -219,7 +229,7 @@ export async function selectProject(id: string): Promise<void> {
   localStorage.setItem('openxpy.project', id)
   // close editors of the previous project (keeping unsaved ones would be surprising across projects)
   for (const t of get().tabs) if (!isDirty(t.path)) disposeModel(t.path)
-  set({ projectId: id, tabs: [], activeTab: null, chat: null, chats: [], composerContext: [], composerAttachments: [], composerQuote: null, reviews: [], treeNonce: Date.now() })
+  set({ projectId: id, tabs: [], activeTab: null, chat: null, chats: [], composerContext: [], composerAttachments: [], composerQuote: null, reviews: [], apiTabs: [], apiActive: null, treeNonce: Date.now() })
   const [chats, reviews] = await Promise.all([window.api.listChats(id), window.api.listReviews(id)])
   set({ chats, reviews })
   loadChatTabs()
@@ -328,6 +338,7 @@ export async function removeProject(id: string): Promise<void> {
 
 export async function saveSettings(s: Settings): Promise<void> {
   const saved = await window.api.saveSettings(s)
+  applyKeybindings(saved.keybindings)
   set({ settings: saved })
 }
 
@@ -746,10 +757,23 @@ export function guessBaseUrl(framework?: string): string {
   return `http://localhost:${port}`
 }
 
+/** API tests open in the bottom work area (one tab per request), with room for request + response side by side. */
 export function openApiRequest(req: ApiRequest): void {
-  const path = `api:${req.id}`
-  draftRequests.set(path, req)
-  set((s) => ({ tabs: s.tabs.some((t) => t.path === path) ? s.tabs : [...s.tabs, { path, name: `${req.method} ${req.name}`, kind: 'api', reqId: req.id }], activeTab: path }))
+  const key = `api:${req.id}`
+  if (!get().apiTabs.some((t) => t.key === key)) draftRequests.set(key, req)
+  set((s) => ({
+    apiTabs: s.apiTabs.some((t) => t.key === key) ? s.apiTabs : [...s.apiTabs, { key, method: req.method, name: req.name }],
+    apiActive: key, showBottom: true, bottomTab: 'api',
+    sizes: s.sizes.bottom < 320 ? { ...s.sizes, bottom: Math.min(360, Math.round(window.innerHeight * 0.45)) } : s.sizes
+  }))
+}
+export function closeApiTab(key: string): void {
+  set((s) => {
+    const apiTabs = s.apiTabs.filter((t) => t.key !== key)
+    const apiActive = s.apiActive === key ? apiTabs[apiTabs.length - 1]?.key || null : s.apiActive
+    return { apiTabs, apiActive, ...(apiTabs.length ? {} : { bottomTab: 'run' as BottomTab, showBottom: false }) }
+  })
+  draftRequests.delete(key)
 }
 
 export function requestFromEndpoint(e: ApiEndpoint): ApiRequest {

@@ -22,7 +22,7 @@ Connect to **PostgreSQL, MySQL/MariaDB, Oracle** (no Oracle client software need
 ## API tester
 
 Three ways in: click **▶ Test API** above any route in the code, right-click inside a route handler → **Test this API**,
-or open **API** in the right sidebar for the list of all endpoints.
+or open **API** in the right sidebar for the list of all endpoints. Requests open in the bottom work area.
 
 - Endpoints are found in your code: **Spring, Ktor, FastAPI, Flask, Express, NestJS** — with path and query parameters and a
   **JSON body built from the request model** (DTO, Pydantic model, data class, record — nested types too). You only fill in values.

@@ -3,12 +3,13 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { Review, RoleId } from '@shared/types'
-import { useStore, setState, activeProject, getState, draft, openFile, showMenu, type BottomTab } from '../store'
+import { useStore, setState, activeProject, getState, draft, openFile, showMenu, closeApiTab, type BottomTab } from '../store'
 import { Markdown } from './Markdown'
 import { RunPanel } from './RunPanel'
 import { ProblemsPanel, HierarchyPanel } from './CodePanels'
 import { DebugPanel } from './DebugPanel'
 import { CiPanel } from './CiPanel'
+import { ApiRequestView, MethodBadge } from './ApiPanel'
 import { activeSession } from '../store'
 import { roleUi, allRoleIds, reviewerRoleIds, VERDICT_UI, stripVerdict } from './roles'
 
@@ -53,8 +54,11 @@ export function BottomPanel() {
   const tab = useStore((s) => s.bottomTab)
   const hier = useStore((s) => s.hierarchy)
   const tool = PANEL_TOOLS.find((t) => t.id === tab)
+  const apiTabs = useStore((s) => s.apiTabs)
+  const apiActive = useStore((s) => s.apiActive)
   const title = tab === 'hierarchy'
     ? { icon: hier?.dir === 'outgoing' ? 'call-outgoing' : 'call-incoming', label: 'Code flow' }
+    : tab === 'api' ? { icon: 'send', label: 'API test' }
     : { icon: tool?.icon || 'layout-panel', label: tool?.label || '' }
   const switchMenu = (e: React.MouseEvent) => showMenu(e, PANEL_TOOLS.map((t) => ({ label: t.label, icon: t.icon, action: () => setState({ bottomTab: t.id }) })))
   return (
@@ -63,6 +67,17 @@ export function BottomPanel() {
         <button className="panel-title" title="Switch tool" onClick={switchMenu}>
           <i className={`codicon codicon-${title.icon}`} /> {title.label} <PanelBadge id={tab} /> <i className="codicon codicon-chevron-down panel-title-caret" />
         </button>
+        {tab === 'api' && (
+          <div className="api-tabs">
+            {apiTabs.map((t) => (
+              <div key={t.key} className={`api-tab${t.key === apiActive ? ' active' : ''}`} title={`${t.method} ${t.name}`} onClick={() => setState({ apiActive: t.key })}
+                onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); closeApiTab(t.key) } }}>
+                <MethodBadge m={t.method} /><span>{t.name}</span>
+                <button title="Close" onClick={(e) => { e.stopPropagation(); closeApiTab(t.key) }}><i className="codicon codicon-close" /></button>
+              </div>
+            ))}
+          </div>
+        )}
         <span className="spacer" />
         <button className="icon-btn" title="Hide panel (Ctrl+J)" onClick={() => setState({ showBottom: false })}><i className="codicon codicon-chevron-down" /></button>
       </div>
@@ -74,6 +89,7 @@ export function BottomPanel() {
         {tab === 'ci' && <CiPanel />}
         {tab === 'hierarchy' && <HierarchyPanel />}
         {tab === 'reviews' && <Reviews />}
+        {tab === 'api' && (apiActive ? <ApiRequestView key={apiActive} tabPath={apiActive} /> : <div className="empty-hint">Open an endpoint: click <b>▶ Test API</b> above a route in the code, or use <b>API</b> in the right sidebar.</div>)}
       </div>
     </div>
   )

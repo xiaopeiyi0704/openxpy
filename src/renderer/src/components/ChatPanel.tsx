@@ -529,7 +529,10 @@ function Composer({ running }: { running: boolean }) {
             if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickMention(candidates[mention.idx]); return }
             if (e.key === 'Escape') { setMention(null); return }
           }
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); doSend() }
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            const modEnter = getState().settings.chatSendKey === 'mod-enter'
+            if (modEnter ? e.ctrlKey || e.metaKey : !e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); doSend() }
+          }
         }}
         rows={1}
       />

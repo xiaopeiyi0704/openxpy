@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import type { GitInfo } from '@shared/types'
-import { type BottomTab, useStore, setState, getState, activeProject, selectProject, showMenu, saveFile, addProjectFromFolder, activeSession, debugControl, startDebug, openArchitecture, activePlugins, showProjectMenu, toggleTheme, askWhereToOpen } from './store'
+import { type BottomTab, useStore, setState, getState, activeProject, selectProject, showMenu, saveFile, addProjectFromFolder, activeSession, debugControl, startDebug, openArchitecture, activePlugins, showProjectMenu, toggleTheme, askWhereToOpen, newChat } from './store'
 import { ChatPanel } from './components/ChatPanel'
-import { EditorArea } from './components/EditorArea'
+import { EditorArea, saveActive, runEditorAction } from './components/EditorArea'
 import { RightPanel } from './components/FileTree'
 import { BottomPanel, PANEL_TOOLS } from './components/BottomPanel'
 import { Splitter } from './components/Splitter'
 import { ContextMenu, Toast } from './components/Overlays'
 import { ProjectSwitcher } from './components/ProjectSwitcher'
+import { keyFromEvent, commandsForKey, hintFor } from './keys'
 import { Dialogs } from './components/Dialogs'
 import { RunWidget, LspStatusItem } from './components/RunWidget'
 import { RunDialog } from './components/RunPanel'
@@ -40,12 +41,20 @@ export function App() {
       <TopBar />
       <div className="workbench">
         {showChat && <>
-          <div className="pane chat-pane" style={{ width: sizes.chat + (showChatList ? sizes.chatList : 0) }}><ChatPanel /></div>
+          <div className="pane chat-pane" style={{ width: sizes.chat + (showChatList ? sizes.chatList : 0) }}>
+            <ChatPanel />
+            <button className="chat-collapse" title={`Hide chat (${hintFor('app.toggleChat')})`} onClick={() => setState({ showChat: false })}><i className="codicon codicon-chevron-left" /></button>
+          </div>
           <Splitter dir="v" onDrag={(d, s) => {
             if (s) start.current.chat = getState().sizes.chat
             setState({ sizes: { ...getState().sizes, chat: clamp(start.current.chat + d, 300, window.innerWidth * 0.6) } })
           }} />
         </>}
+        {!showChat && (
+          <button className="chat-rail" title={`Show chat (${hintFor('app.toggleChat')})`} onClick={() => setState({ showChat: true })}>
+            <i className="codicon codicon-chevron-right" /><i className="codicon codicon-comment-discussion" /><span>Chat</span>
+          </button>
+        )}
         <div className="pane center-pane">
           <div className="editor-wrap"><EditorArea /></div>
           {showBottom && <>
@@ -109,7 +118,7 @@ function TopBar() {
       <button className="project-switch" title="Switch, open or close projects" onClick={(e) => showProjectMenu(e.currentTarget)}>
         <i className="codicon codicon-repo" /> <b>{project?.name || 'Select project'}</b> <i className="codicon codicon-chevron-down" />
       </button>
-      {project && <div className="lang-tags">{[...project.languages, ...project.buildTools].slice(0, 6).map((t) => <span key={t} className="tag">{t}</span>)}</div>}
+      <button className="settings-btn" title={`Settings — models, editor, keyboard shortcuts, theme … (${hintFor('app.settings')})`} onClick={() => setState({ modal: 'settings' })}><i className="codicon codicon-settings-gear" /> Settings</button>
       <span className="spacer drag" />
       <button className="search-trigger" onClick={() => setState({ modal: 'quickOpen' })}>
         <i className="codicon codicon-search" /> Search files and commands <kbd>{mac ? '⌘P' : 'Ctrl+P'}</kbd>
@@ -122,7 +131,6 @@ function TopBar() {
         <button className={`icon-btn${showBottom ? ' on' : ''}`} title="Toggle panel" onClick={() => setState({ showBottom: !showBottom })}><i className="codicon codicon-layout-panel" /></button>
         <button className={`icon-btn${showFiles ? ' on' : ''}`} title="Toggle project files" onClick={() => setState({ showFiles: !showFiles })}><i className="codicon codicon-layout-sidebar-right" /></button>
         <button className="icon-btn" title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} onClick={toggleTheme}><i className={`codicon codicon-${theme === 'light' ? 'color-mode' : 'lightbulb'}`} /></button>
-        <button className="icon-btn" title="Settings" onClick={() => setState({ modal: 'settings' })}><i className="codicon codicon-settings-gear" /></button>
       </div>
     </div>
   )
@@ -199,42 +207,60 @@ function FirstRun() {
   )
 }
 
+/** App-wide shortcuts. Keys come from keys.ts (user-configurable); inside the code editor, editor shortcuts win. */
 function useGlobalKeys(): void {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey
-      if (/^F(5|6|10|11)$/.test(e.key)) {
+    const focusChat = () => { setState({ showChat: true }); setTimeout(() => (document.querySelector('.composer textarea') as HTMLTextAreaElement | null)?.focus(), 0) }
+    const debugLive = () => { const ses = activeSession(); return !!ses && ses.status !== 'ended' }
+    const actions: Record<string, () => boolean | void> = {
+      'app.quickOpen': () => setState({ modal: 'quickOpen' }),
+      'app.commandPalette': () => setState({ modal: 'commands' }),
+      'app.searchInFiles': () => setState({ showFiles: true, rightTab: 'search' }),
+      'app.settings': () => setState({ modal: 'settings' }),
+      'app.toggleTheme': () => toggleTheme(),
+      'app.save': () => { if (!getState().activeTab) return false; void saveActive() },
+      'app.toggleChat': () => setState({ showChat: !getState().showChat }),
+      'app.toggleFiles': () => setState({ showFiles: !getState().showFiles }),
+      'app.togglePanel': () => setState({ showBottom: !getState().showBottom }),
+      'app.terminal': () => setState({ showBottom: true, bottomTab: 'terminal' }),
+      'app.focusChat': focusChat,
+      'app.newChat': () => { void newChat(); focusChat() },
+      'debug.start': () => {
         const ses = activeSession()
-        const live = ses && ses.status !== 'ended'
-        e.preventDefault()
-        if (e.key === 'F5' && e.shiftKey) { if (mod) debugControl('restart'); else debugControl('stop'); return }
-        if (e.key === 'F5') {
-          if (live) { if (ses!.status === 'stopped') debugControl('continue'); return }
-          const st = getState()
-          const cfg = st.runConfigs.find((c) => c.id === st.activeRun && c.debug) || st.runConfigs.find((c) => c.primary && c.debug) || st.runConfigs.find((c) => c.debug)
-          if (cfg) void startDebug(cfg)
-          return
-        }
-        if (!live) return
-        if (e.key === 'F6') debugControl('pause')
-        else if (e.key === 'F10') debugControl('next')
-        else if (e.key === 'F11') debugControl(e.shiftKey ? 'stepOut' : 'stepIn')
-        return
+        if (debugLive()) { if (ses!.status === 'stopped') debugControl('continue'); return }
+        const st = getState()
+        const cfg = st.runConfigs.find((c) => c.id === st.activeRun && c.debug) || st.runConfigs.find((c) => c.primary && c.debug) || st.runConfigs.find((c) => c.debug)
+        if (!cfg) return false
+        void startDebug(cfg)
+      },
+      'debug.stop': () => { if (!debugLive()) return false; debugControl('stop') },
+      'debug.restart': () => { if (!debugLive()) return false; debugControl('restart') },
+      'debug.pause': () => { if (!debugLive()) return false; debugControl('pause') },
+      'debug.stepOver': () => { if (!debugLive()) return false; debugControl('next') },
+      'debug.stepInto': () => { if (!debugLive()) return false; debugControl('stepIn') },
+      'debug.stepOut': () => { if (!debugLive()) return false; debugControl('stepOut') }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (getState().capturingKey) return // Settings → Keyboard shortcuts is recording a key
+      const key = keyFromEvent(e)
+      if (!key) return
+      const inEditor = !!(e.target as HTMLElement).closest?.('.monaco-editor')
+      // the code editor handles its own shortcuts (and plain typing)
+      if (inEditor) {
+        const ec = commandsForKey(key, 'editor')
+        // our own editor commands run here; Monaco's built-in ones are bound inside Monaco (keys.ts applyKeybindings)
+        const ours = ec.find((c) => c.id.startsWith('openxpy.'))
+        if (ours) { e.preventDefault(); e.stopPropagation(); runEditorAction(ours.id); return }
+        if (ec.length) return
       }
-      if (!mod) return
-      const k = e.key.toLowerCase()
-      const s = getState()
-      if (k === 'p' && !e.shiftKey) { e.preventDefault(); setState({ modal: 'quickOpen' }) }
-      else if (k === 'p' && e.shiftKey) { e.preventDefault(); setState({ modal: 'commands' }) }
-      else if (k === 'b' && !e.shiftKey) { e.preventDefault(); setState({ showFiles: !s.showFiles }) }
-      else if (k === 'j') { e.preventDefault(); setState({ showBottom: !s.showBottom }) }
-      else if (k === '`') { e.preventDefault(); setState({ showBottom: true, bottomTab: 'terminal' }) }
-      else if (k === ',') { e.preventDefault(); setState({ modal: 'settings' }) }
-      else if (k === 'f' && e.shiftKey) { e.preventDefault(); setState({ showFiles: true, rightTab: 'search' }) }
-      else if (k === 's' && s.activeTab && !(e.target as HTMLElement).closest('.monaco-editor')) { e.preventDefault(); void saveFile(s.activeTab) }
-      else if (k === 'l' && !(e.target as HTMLElement).closest('.monaco-editor')) {
-        e.preventDefault(); setState({ showChat: true }); setTimeout(() => (document.querySelector('.composer textarea') as HTMLTextAreaElement | null)?.focus(), 0)
-      }
+      const cmd = commandsForKey(key, 'app')[0]
+      if (!cmd) return
+      // plain typing keys in text fields are never shortcuts
+      if (!/^(Mod|Ctrl|Alt)\+|^F\d|^Shift\+F\d/.test(key) && (e.target as HTMLElement).closest?.('input, textarea, [contenteditable]')) return
+      const handled = actions[cmd.id]?.()
+      if (handled === false) return
+      e.preventDefault()
+      e.stopPropagation()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

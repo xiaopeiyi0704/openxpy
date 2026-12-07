@@ -97,6 +97,10 @@ Must work on Windows AND macOS. Fixing one OS must not regress the other.
 - Multi-window: `createWindow(projectId)` loads the renderer with `?project=<id>`; `win` = last focused window (dialogs use it).
   Events that target one project (`ide:open`, `app:openProject`) must not switch every window — filter by project / send to the
   focused window. Projects are never deleted on close: `closed: true` keeps the id, so chats come back on reopen.
+- Shortcuts: every command + default key lives in `renderer/src/keys.ts` (KEY_COMMANDS); user overrides in settings.keybindings.
+  App-scope keys run in App.tsx useGlobalKeys; `openxpy.*` editor commands are dispatched there too (Monaco keybinding rules
+  don't reach addAction commands); Monaco built-ins are remapped via `monaco.editor.addKeybindingRules` (`-id` removes the default).
+  Menus show keys via `hintFor(id)` — never hard-code a key label. API tests live in the bottom panel (`bottomTab: 'api'`, apiTabs).
 - UI text in English; handle IME (`isComposing`) on Enter.
 - UX rule (Peiyi): show things on demand, not as permanent clutter. The editor right-click menu is ours (`contextmenu: false`,
   `editorMenu()` in EditorArea.tsx): grouped submenus (Go to / Code flow / AI / Refactor / Plugins); Code flow only on a

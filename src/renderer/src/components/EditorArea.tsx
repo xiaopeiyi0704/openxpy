@@ -3,6 +3,7 @@ import { monaco, getModel, isDirty, fsOf } from '../monaco'
 import { useStore, closeTab, saveFile, markDirty, showMenu, addContext, draft, relPath, setState, getState, showHierarchy, openFlow, activePlugins, runPluginCommand, openApiRequest, requestFromEndpoint, refreshEndpoints, gitMenuItems, type MenuItem } from '../store'
 import type { ApiEndpoint } from '@shared/types'
 import { canon } from '../monaco'
+import { hintFor, keyFor, keyLabel } from '../keys'
 import { fileIcon } from './icons'
 import { LspBanner } from './RunWidget'
 import { attachDebugFeatures } from '../debugEditor'
@@ -107,23 +108,22 @@ function editorMenu(ed: monaco.editor.IStandaloneCodeEditor, pluginItems: MenuIt
     items.push({ separator: true, label: '' })
   }
   items.push({ label: 'Go to', icon: 'go-to-file', children: [
-    { label: 'Definition', icon: 'symbol-method', hint: 'F12', action: run('editor.action.revealDefinition') },
+    { label: 'Definition', icon: 'symbol-method', hint: hintFor('editor.action.revealDefinition'), action: run('editor.action.revealDefinition') },
     { label: 'Type definition', icon: 'symbol-class', action: run('editor.action.goToTypeDefinition') },
-    { label: 'Implementations', icon: 'symbol-interface', hint: `${mod}F12`, action: run('editor.action.goToImplementation') },
-    { label: 'References', icon: 'references', hint: 'Shift+F12', action: run('editor.action.goToReferences') },
-    { separator: true, label: '' },
-    { label: 'Peek definition', icon: 'eye', hint: `${alt}F12`, action: run('editor.action.peekDefinition') },
-    { label: 'Symbol in this file…', icon: 'symbol-namespace', hint: `${mod}Shift+O`, action: run('editor.action.quickOutline') }
+    { label: 'Implementations', icon: 'symbol-interface', hint: hintFor('editor.action.goToImplementation'), action: run('editor.action.goToImplementation') },
+    { label: 'References', icon: 'references', hint: hintFor('editor.action.goToReferences'), action: run('editor.action.goToReferences') },
+    { label: 'Symbol in this file…', icon: 'symbol-namespace', hint: hintFor('editor.action.quickOutline'), action: run('editor.action.quickOutline') }
   ] })
+  items.push({ label: 'Peek definition', icon: 'eye', hint: hintFor('editor.action.peekDefinition'), action: run('editor.action.peekDefinition') })
   if (sym && file) {
     items.push({ label: 'Code flow', icon: 'type-hierarchy', children: [
-      { label: `Who calls ${sym}`, icon: 'call-incoming', hint: `${mod}${alt}H`, action: () => showHierarchy(file, pos.lineNumber, pos.column, 'incoming') },
+      { label: `Who calls ${sym}`, icon: 'call-incoming', hint: hintFor('openxpy.callHierarchy'), action: () => showHierarchy(file, pos.lineNumber, pos.column, 'incoming') },
       { label: `What ${sym} calls`, icon: 'call-outgoing', action: () => showHierarchy(file, pos.lineNumber, pos.column, 'outgoing') },
       { label: 'Request flow diagram (UI → DB)', icon: 'git-merge', action: () => (ep ? flowOfApi(ep) : openFlow({ file, line: pos.lineNumber })) }
     ] })
   }
   items.push({ label: 'AI', icon: 'sparkle', children: [
-    { label: 'Ask about this…', icon: 'comment-discussion', hint: `${mod}L`, action: () => askAbout(ed, () => '') },
+    { label: 'Ask about this…', icon: 'comment-discussion', hint: hintFor('openxpy.ask'), action: () => askAbout(ed, () => '') },
     { label: 'Explain', icon: 'book', action: () => askAbout(ed, (w) => `Explain the code at ${w}: what it does, why, and anything surprising.`, true) },
     { label: 'Find bugs (@qa)', icon: 'bug', action: () => askAbout(ed, (w) => `@qa check the code at ${w} for bugs and edge cases.`, true) },
     { label: 'Write tests', icon: 'beaker', action: () => askAbout(ed, (w) => `Write tests for the code at ${w}, following this project's existing test setup. Run them.`) },
@@ -133,10 +133,10 @@ function editorMenu(ed: monaco.editor.IStandaloneCodeEditor, pluginItems: MenuIt
     { label: 'Trace the request flow', icon: 'git-merge', action: () => askAbout(ed, (w) => `Trace the full request flow through the code at ${w}: from the UI/entry point that triggers it, through routes/controllers/services, down to the database or external calls. Give it as a numbered chain with file:line for every hop, then open the entry point.`, true) }
   ] })
   items.push({ label: 'Refactor', icon: 'tools', children: [
-    { label: 'Rename symbol', icon: 'edit', hint: 'F2', action: run('editor.action.rename') },
-    { label: 'Change all occurrences', icon: 'replace-all', hint: `${mod}F2`, action: run('editor.action.changeAll') },
-    { label: 'Quick fix…', icon: 'lightbulb', hint: `${mod}.`, action: run('editor.action.quickFix') },
-    { label: 'Format document', icon: 'list-flat', hint: 'Shift+Alt+F', action: run('editor.action.formatDocument') }
+    { label: 'Rename symbol', icon: 'edit', hint: hintFor('editor.action.rename'), action: run('editor.action.rename') },
+    { label: 'Change all occurrences', icon: 'replace-all', hint: hintFor('editor.action.changeAll'), action: run('editor.action.changeAll') },
+    { label: 'Quick fix…', icon: 'lightbulb', hint: hintFor('editor.action.quickFix'), action: run('editor.action.quickFix') },
+    { label: 'Format document', icon: 'list-flat', hint: keyLabel(keyFor('editor.action.formatDocument')), action: run('editor.action.formatDocument') }
   ] })
   if (file && !/^(sql|api|diff|arch|flow):/.test(file)) items.push({ label: 'Git', icon: 'source-control', children: gitMenuItems(file, pos.lineNumber) })
   if (pluginItems.length) items.push({ label: 'Plugins', icon: 'extensions', children: pluginItems })
@@ -151,8 +151,25 @@ function editorMenu(ed: monaco.editor.IStandaloneCodeEditor, pluginItems: MenuIt
     if (text && range) { ed.focus(); ed.executeEdits('paste', [{ range, text, forceMoveMarkers: true }]); ed.pushUndoStop() }
   } })
   items.push({ separator: true, label: '' })
-  items.push({ label: 'Command palette', icon: 'symbol-event', hint: `${mod}Shift+P`, action: () => setState({ modal: 'commands' }) })
+  items.push({ label: 'Command palette', icon: 'symbol-event', hint: hintFor('app.commandPalette'), action: () => setState({ modal: 'commands' }) })
   return items
+}
+
+const DEFAULT_FONT = "'JetBrains Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace"
+let mainEditor: monaco.editor.IStandaloneCodeEditor | null = null
+
+/** Run an editor action on the code editor (used by configurable shortcuts). */
+export function runEditorAction(id: string): void { void mainEditor?.getAction(id)?.run() }
+
+/** Save the active file (formatting it first when "Format on save" is on). */
+export async function saveActive(): Promise<void> {
+  const path = getState().activeTab
+  if (!path) return
+  const ed = mainEditor
+  if (getState().settings.editor?.formatOnSave && ed && fsOf(ed.getModel()) === path) {
+    try { await ed.getAction('editor.action.formatDocument')?.run() } catch { /* no formatter for this language */ }
+  }
+  await saveFile(path)
 }
 
 export function EditorArea() {
@@ -197,7 +214,7 @@ export function EditorArea() {
       theme: getState().settings.theme === 'light' ? 'openxpy-light' : 'openxpy-dark',
       automaticLayout: true,
       fontSize: getState().settings.fontSize || 13,
-      fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace",
+      fontFamily: getState().settings.editor?.fontFamily || DEFAULT_FONT,
       fontLigatures: true,
       minimap: { enabled: true, renderCharacters: false, scale: 1 },
       smoothScrolling: true,
@@ -215,15 +232,12 @@ export function EditorArea() {
     decorations.current = ed.createDecorationsCollection()
     attachDebugFeatures(ed)
 
-    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      const p = fsOf(ed.getModel())
-      if (p) void saveFile(p)
-    })
+    mainEditor = ed
 
     // ---- keyboard shortcuts (the right-click menu is built in editorMenu) ----
-    ed.addAction({ id: 'openxpy.ask', label: 'Ask AI about this…', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL], run: (e) => askAbout(e as monaco.editor.IStandaloneCodeEditor, () => '') })
+    ed.addAction({ id: 'openxpy.ask', label: 'Ask AI about this…', run: (e) => askAbout(e as monaco.editor.IStandaloneCodeEditor, () => '') })
     ed.addAction({
-      id: 'openxpy.callHierarchy', label: 'Who calls this', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
+      id: 'openxpy.callHierarchy', label: 'Who calls this',
       run: (e) => { const m = e.getModel(); const p = e.getPosition(); if (m && p) showHierarchy(fsOf(m)!, p.lineNumber, p.column) }
     })
     ed.onContextMenu((e) => {
@@ -283,6 +297,23 @@ export function EditorArea() {
   }, [pluginKey])
 
   useEffect(() => { editor.current?.updateOptions({ fontSize }) }, [fontSize])
+  const prefs = useStore((s) => s.settings.editor)
+  useEffect(() => {
+    const ed = editor.current
+    if (!ed) return
+    ed.updateOptions({ fontFamily: prefs?.fontFamily || DEFAULT_FONT, wordWrap: prefs?.wordWrap ? 'on' : 'off', minimap: { enabled: prefs?.minimap !== false, renderCharacters: false, scale: 1 } })
+    if (prefs?.tabSize) ed.getModel()?.updateOptions({ tabSize: prefs.tabSize, indentSize: prefs.tabSize })
+  }, [prefs, active])
+  // auto save: shortly after you stop typing, or when the window loses focus
+  useEffect(() => {
+    const mode = prefs?.autoSave || 'off'
+    if (mode === 'off') return
+    const saveDirty = () => { for (const t of getState().tabs) if (!t.kind && !t.diff && isDirty(t.path)) void saveFile(t.path) }
+    if (mode === 'onFocusChange') { window.addEventListener('blur', saveDirty); return () => window.removeEventListener('blur', saveDirty) }
+    let timer: ReturnType<typeof setTimeout>
+    const sub = editor.current?.onDidChangeModelContent(() => { clearTimeout(timer); timer = setTimeout(saveDirty, 1000) })
+    return () => { clearTimeout(timer); sub?.dispose() }
+  }, [prefs?.autoSave])
   useEffect(() => { setTimeout(() => monaco.editor.setTheme(document.documentElement.dataset.theme === 'light' ? 'openxpy-light' : 'openxpy-dark'), 0) }, [theme])
 
   // switch model when the active tab changes

@@ -5,6 +5,7 @@ import { Modal } from './Overlays'
 import { roleUi, allRoleIds } from './roles'
 import { fileIcon } from './icons'
 import { OpenWhereDialog } from './ProjectSwitcher'
+import { KEY_COMMANDS, keyFromEvent, keyLabel, hintFor, type KeyCommand } from '../keys'
 
 export function Dialogs() {
   const modal = useStore((s) => s.modal)
@@ -38,7 +39,7 @@ const PRESETS: { label: string; p: Omit<ProviderConfig, 'id'> }[] = [
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const initial = useStore((s) => s.settings)
   const [s, setS] = useState<Settings>(structuredClone(initial))
-  const [section, setSection] = useState<'models' | 'roles' | 'agent' | 'appearance' | 'projects' | 'accounts' | 'plugins' | 'about'>('models')
+  const [section, setSection] = useState<'models' | 'roles' | 'agent' | 'appearance' | 'editor' | 'keys' | 'chat' | 'projects' | 'accounts' | 'plugins' | 'about'>('models')
   const [selected, setSelected] = useState(s.providers[0]?.id)
   const [checks, setChecks] = useState<Record<string, boolean | undefined>>({})
   const prov = s.providers.find((p) => p.id === selected)
@@ -71,7 +72,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     </>}>
       <div className="settings">
         <nav className="settings-nav">
-          {([['models', 'hubot', 'Models'], ['roles', 'organization', 'Roles & reviews'], ['agent', 'shield', 'Agent permissions'], ['accounts', 'account', 'Accounts & Git'], ['projects', 'folder-library', 'Projects'], ['plugins', 'extensions', 'Plugins'], ['appearance', 'paintcan', 'Appearance'], ['about', 'info', 'About & updates']] as const).map(([id, icon, label]) => (
+          {([['models', 'hubot', 'Models'], ['roles', 'organization', 'Roles & reviews'], ['agent', 'shield', 'Agent permissions'], ['accounts', 'account', 'Accounts & Git'], ['projects', 'folder-library', 'Projects'], ['plugins', 'extensions', 'Plugins'], ['appearance', 'paintcan', 'Appearance'], ['editor', 'code', 'Editor'], ['keys', 'keyboard', 'Keyboard shortcuts'], ['chat', 'comment-discussion', 'Chat'], ['about', 'info', 'About & updates']] as const).map(([id, icon, label]) => (
             <button key={id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}><i className={`codicon codicon-${icon}`} /> {label}</button>
           ))}
         </nav>
@@ -155,8 +156,6 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
                 <span><b>Sandboxed (recommended)</b><small>The AI can edit files only inside the open project; shell commands run in an OS sandbox.</small></span></label>
               <label className="check"><input type="radio" checked={s.agentMode === 'full'} onChange={() => setS({ ...s, agentMode: 'full' })} />
                 <span><b>Full access</b><small>No permission checks. The AI can change anything on this machine. Use only for projects you trust.</small></span></label>
-              <label className="check"><input type="checkbox" checked={s.followAi} onChange={(e) => setS({ ...s, followAi: e.target.checked })} />
-                <span><b>Follow the AI</b><small>Open files and jump to lines when the AI points at code.</small></span></label>
             </div>
           )}
 
@@ -187,12 +186,121 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
                   {activePlugins().flatMap((p) => p.manifest.contributes?.themes || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
               </label>
-              <label>Editor font size<input type="number" min={9} max={28} value={s.fontSize} onChange={(e) => setS({ ...s, fontSize: Number(e.target.value) || 13 })} /></label>
+            </div>
+          )}
+
+          {section === 'editor' && (
+            <div className="form">
+              <div className="row">
+                <label className="grow">Font size<input type="number" min={9} max={28} value={s.fontSize} onChange={(e) => setS({ ...s, fontSize: Number(e.target.value) || 13 })} /></label>
+                <label className="grow">Tab size<select value={s.editor?.tabSize || 0} onChange={(e) => setS({ ...s, editor: { ...s.editor, tabSize: Number(e.target.value) || undefined } })}>
+                  <option value={0}>Auto (from the file)</option><option value={2}>2 spaces</option><option value={4}>4 spaces</option><option value={8}>8 spaces</option>
+                </select></label>
+              </div>
+              <label>Font<input value={s.editor?.fontFamily || ''} placeholder="JetBrains Mono, Cascadia Code, Consolas, Menlo" onChange={(e) => setS({ ...s, editor: { ...s.editor, fontFamily: e.target.value || undefined } })} /></label>
+              <label>Auto save<select value={s.editor?.autoSave || 'off'} onChange={(e) => setS({ ...s, editor: { ...s.editor, autoSave: e.target.value as 'off' } })}>
+                <option value="off">Off — save with {hintFor('app.save')}</option><option value="afterDelay">After a short pause in typing</option><option value="onFocusChange">When you switch to another app</option>
+              </select></label>
+              <label className="check"><input type="checkbox" checked={!!s.editor?.formatOnSave} onChange={(e) => setS({ ...s, editor: { ...s.editor, formatOnSave: e.target.checked } })} />
+                <span><b>Format on save</b><small>Tidy the file with the language's formatter every time you save.</small></span></label>
+              <label className="check"><input type="checkbox" checked={!!s.editor?.wordWrap} onChange={(e) => setS({ ...s, editor: { ...s.editor, wordWrap: e.target.checked } })} />
+                <span><b>Wrap long lines</b><small>Instead of scrolling sideways.</small></span></label>
+              <label className="check"><input type="checkbox" checked={s.editor?.minimap !== false} onChange={(e) => setS({ ...s, editor: { ...s.editor, minimap: e.target.checked } })} />
+                <span><b>Minimap</b><small>The small overview of the file on the right edge of the editor.</small></span></label>
+            </div>
+          )}
+
+          {section === 'keys' && <KeysSection value={s.keybindings || {}} onChange={(keybindings) => setS({ ...s, keybindings })} />}
+
+          {section === 'chat' && (
+            <div className="form">
+              <label className="check"><input type="radio" checked={(s.chatSendKey || 'enter') === 'enter'} onChange={() => setS({ ...s, chatSendKey: 'enter' })} />
+                <span><b>Enter sends</b><small>Shift+Enter starts a new line.</small></span></label>
+              <label className="check"><input type="radio" checked={s.chatSendKey === 'mod-enter'} onChange={() => setS({ ...s, chatSendKey: 'mod-enter' })} />
+                <span><b>{getState().platform === 'darwin' ? '⌘' : 'Ctrl'}+Enter sends</b><small>Enter starts a new line — handy for long, multi-line messages.</small></span></label>
+              <label className="check"><input type="checkbox" checked={s.followAi} onChange={(e) => setS({ ...s, followAi: e.target.checked })} />
+                <span><b>Follow the AI</b><small>Open files and jump to lines when the AI points at code.</small></span></label>
             </div>
           )}
         </div>
       </div>
     </Modal>
+  )
+}
+
+// ---------------- keyboard shortcuts ----------------
+function KeysSection({ value, onChange }: { value: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+  const [q, setQ] = useState('')
+  const [rec, setRec] = useState<string | null>(null)
+  const [conflict, setConflict] = useState<{ id: string; key: string; others: KeyCommand[] } | null>(null)
+  const eff = (id: string) => (id in value ? value[id] : KEY_COMMANDS.find((c) => c.id === id)!.key)
+  const set = (id: string, key: string) => {
+    const def = KEY_COMMANDS.find((c) => c.id === id)!.key
+    const next = { ...value }
+    if (key === def) delete next[id]; else next[id] = key
+    onChange(next)
+  }
+  // record the next key combination
+  useEffect(() => {
+    if (!rec) return
+    setState({ capturingKey: true })
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault(); e.stopPropagation()
+      if (e.key === 'Escape') { setRec(null); return }
+      const key = keyFromEvent(e)
+      if (!key) return // waiting for the real key after the modifiers
+      const cmd = KEY_COMMANDS.find((c) => c.id === rec)!
+      // same scope, or an app shortcut vs an editor one that would hide it inside the editor
+      const others = KEY_COMMANDS.filter((c) => c.id !== rec && eff(c.id) === key && (c.scope === cmd.scope || c.scope === 'app' || cmd.scope === 'app'))
+      if (others.length) setConflict({ id: rec, key, others }); else set(rec, key)
+      setRec(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => { window.removeEventListener('keydown', onKey, true); setState({ capturingKey: false }) }
+  }, [rec])
+  const groups = [...new Set(KEY_COMMANDS.map((c) => c.group))]
+  const match = (c: KeyCommand) => !q || `${c.label} ${c.group} ${keyLabel(eff(c.id))}`.toLowerCase().includes(q.toLowerCase())
+  const changed = Object.keys(value).length
+  return (
+    <div className="form keys-section">
+      <div className="row">
+        <input className="grow" placeholder="Search commands or keys…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn small" disabled={!changed} onClick={() => onChange({})}><i className="codicon codicon-discard" /> Reset all{changed ? ` (${changed})` : ''}</button>
+      </div>
+      {conflict && (
+        <div className="keys-conflict">
+          <i className="codicon codicon-warning" /> <b>{keyLabel(conflict.key)}</b> is already used by {conflict.others.map((o) => o.label).join(', ')}.
+          <span className="spacer" />
+          <button className="btn small primary" onClick={() => { const next = { ...value }; for (const o of conflict.others) next[o.id] = ''; const def = KEY_COMMANDS.find((c) => c.id === conflict.id)!.key; if (conflict.key === def) delete next[conflict.id]; else next[conflict.id] = conflict.key; onChange(next); setConflict(null) }}>Use it here instead</button>
+          <button className="btn small" onClick={() => setConflict(null)}>Cancel</button>
+        </div>
+      )}
+      {groups.map((g) => {
+        const list = KEY_COMMANDS.filter((c) => c.group === g && match(c))
+        if (!list.length) return null
+        return (
+          <div key={g} className="keys-group">
+            <div className="keys-group-title">{g}</div>
+            {list.map((c) => {
+              const k = eff(c.id)
+              const custom = c.id in value
+              return (
+                <div key={c.id} className={`keys-row${custom ? ' custom' : ''}`}>
+                  <span className="keys-label">{c.label}{c.scope === 'editor' && <small> · in the editor</small>}</span>
+                  <button className={`keys-key${rec === c.id ? ' rec' : ''}`} title="Click, then press the new keys (Esc cancels)" onClick={() => setRec(rec === c.id ? null : c.id)}>
+                    {rec === c.id ? 'Press keys…' : k ? keyLabel(k) : <span className="muted">None</span>}
+                  </button>
+                  <span className="keys-acts">
+                    {k && <button className="icon-btn" title="Remove shortcut" onClick={() => set(c.id, '')}><i className="codicon codicon-close" /></button>}
+                    {custom && <button className="icon-btn" title={`Reset to default (${keyLabel(c.key) || 'none'})`} onClick={() => set(c.id, c.key)}><i className="codicon codicon-discard" /></button>}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

@@ -1005,3 +1005,47 @@ button.tree-root .codicon { font-size: 12px !important; }
 .recent-row { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; color: var(--text); }
 .recent-row:hover { background: var(--bg-hover); }
 .recent-row span { color: var(--text-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+
+/* ---- top bar settings button ---- */
+.settings-btn { display: inline-flex; align-items: center; gap: 5px; background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 9px; color: var(--text-2); font-size: 12px; cursor: pointer; }
+.settings-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-soft); }
+.settings-btn .codicon { font-size: 14px; }
+
+/* ---- collapse / restore the chat ---- */
+.chat-pane { position: relative; }
+.chat-collapse { position: absolute; top: 50%; right: -9px; transform: translateY(-50%); z-index: 8; width: 16px; height: 44px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-2); color: var(--text-3); display: grid; place-items: center; cursor: pointer; padding: 0; opacity: .55; transition: opacity .15s; }
+.chat-collapse:hover { opacity: 1; color: var(--text); border-color: var(--accent); }
+.chat-collapse .codicon { font-size: 12px; }
+.chat-rail { flex: none; width: 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0; border: 0; border-right: 1px solid var(--border-soft); background: var(--bg-2); color: var(--text-3); cursor: pointer; }
+.chat-rail:hover { color: var(--text); background: var(--bg-hover); }
+.chat-rail span { writing-mode: vertical-rl; font-size: 11.5px; letter-spacing: .5px; }
+.chat-rail .codicon { font-size: 14px; }
+
+/* ---- API tests in the bottom work area ---- */
+.api-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; margin-left: 6px; }
+.api-tabs::-webkit-scrollbar { height: 0; }
+.api-tab { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 2px 0 8px; border-radius: 5px; cursor: pointer; color: var(--text-2); font-size: 12px; white-space: nowrap; flex: none; max-width: 220px; }
+.api-tab span { overflow: hidden; text-overflow: ellipsis; }
+.api-tab:hover { background: var(--bg-hover); }
+.api-tab.active { background: var(--bg-active); color: var(--text); }
+.api-tab button { background: none; border: 0; width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3); cursor: pointer; padding: 0; opacity: 0; }
+.api-tab:hover button, .api-tab.active button { opacity: 1; }
+.api-tab button:hover { background: var(--bg-3); color: var(--text); }
+.api-tab button .codicon { font-size: 12px; }
+.bottom-panel .api-view { flex: 1; min-height: 0; }
+
+/* ---- settings: keyboard shortcuts ---- */
+.keys-section { gap: 10px; }
+.keys-group-title { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: var(--text-3); margin: 6px 0 2px; }
+.keys-row { display: flex; align-items: center; gap: 10px; padding: 3px 6px; border-radius: 6px; min-height: 30px; }
+.keys-row:hover { background: var(--bg-hover); }
+.keys-label { flex: 1; min-width: 0; }
+.keys-label small { color: var(--text-3); }
+.keys-row.custom .keys-label { color: var(--accent); }
+.keys-key { min-width: 130px; height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font-family: var(--mono, monospace); font-size: 12px; cursor: pointer; text-align: center; }
+.keys-key:hover { border-color: var(--accent); }
+.keys-key.rec { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.keys-acts { display: flex; width: 52px; justify-content: flex-end; }
+.keys-acts .icon-btn { width: 22px; height: 22px; }
+.keys-conflict { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 7px; background: #d2992222; border: 1px solid #d2992255; font-size: 12px; }
+.keys-conflict .codicon { color: var(--warn); }

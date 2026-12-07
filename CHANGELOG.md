@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.6
+
+- API tests open in the bottom work area (one tab per request; request and response side by side), from **▶ Test API**
+  above a route, **Test this API** in the right-click menu, or the API list in the right sidebar.
+- **Peek definition** is its own item in the editor right-click menu.
+- **Keyboard shortcuts are yours:** Settings → Keyboard shortcuts lists every command; click a shortcut and press new keys,
+  remove it, or reset (one or all). Conflicts are detected and can be reassigned. Menus show your current keys.
+- New settings: **Editor** (font, font size, tab size, auto save, format on save, word wrap, minimap) and **Chat**
+  (Enter or Ctrl/⌘+Enter sends, follow the AI).
+- A small handle on the chat's edge hides the whole chat; a slim *Chat* rail on the left brings it back (also Ctrl+Alt+B).
+- The top bar shows a **Settings** button instead of the language tags.
+
 ## 0.1.5
 
 - Several projects at once: opening a folder asks **This window** or **New window**. The project switcher (top bar, the project

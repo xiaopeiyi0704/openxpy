@@ -20,6 +20,8 @@ openxpy updates itself: new versions download in the background and install when
 > **macOS:** builds that aren't signed yet show "can't be opened". Right-click the app → **Open** → **Open** once.
 > **Windows:** SmartScreen may warn about a new app — click **More info → Run anyway**.
 
+> All shortcuts can be changed in **Settings → Keyboard shortcuts**.
+
 ## 2. Open a project
 
 Click **Open a project folder** (or **Clone from GitHub / Bitbucket** and paste a URL). From a terminal you can also run

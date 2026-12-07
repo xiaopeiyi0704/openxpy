@@ -40,6 +40,22 @@ export interface Settings {
   fontSize: number
   /** plugin ids the user switched off */
   disabledPlugins?: string[]
+  /** user keyboard shortcuts: command id → "Mod+Shift+K" ('' = no shortcut); missing = default */
+  keybindings?: Record<string, string>
+  /** editor preferences */
+  editor?: EditorPrefs
+  /** chat: what sends a message — Enter (Shift+Enter = new line) or Ctrl/⌘+Enter */
+  chatSendKey?: 'enter' | 'mod-enter'
+}
+
+export interface EditorPrefs {
+  fontFamily?: string
+  tabSize?: number
+  wordWrap?: boolean
+  minimap?: boolean
+  /** off | afterDelay (1 s after you stop typing) | onFocusChange (when the window loses focus) */
+  autoSave?: 'off' | 'afterDelay' | 'onFocusChange'
+  formatOnSave?: boolean
 }
 
 export interface Project {
