@@ -1,6 +1,8 @@
 import { useEffect, useRef, useMemo } from 'react'
 import { monaco, getModel, isDirty, fsOf } from '../monaco'
-import { useStore, closeTab, saveFile, markDirty, showMenu, addContext, draft, relPath, setState, getState, showHierarchy, openFlow, activePlugins, runPluginCommand } from '../store'
+import { useStore, closeTab, saveFile, markDirty, showMenu, addContext, draft, relPath, setState, getState, showHierarchy, openFlow, activePlugins, runPluginCommand, openApiRequest, requestFromEndpoint, refreshEndpoints, type MenuItem } from '../store'
+import type { ApiEndpoint } from '@shared/types'
+import { canon } from '../monaco'
 import { fileIcon } from './icons'
 import { LspBanner } from './RunWidget'
 import { attachDebugFeatures } from '../debugEditor'
@@ -33,6 +35,125 @@ function askAbout(ed: monaco.editor.IStandaloneCodeEditor, prompt: (where: strin
   if (send) window.dispatchEvent(new Event('openxpy:send'))
 }
 
+/** The API endpoint whose handler contains this line (the closest route declared above it in the same file). */
+function endpointAt(file: string | undefined, line: number): ApiEndpoint | undefined {
+  if (!file) return undefined
+  const f = canon(file)
+  const here = getState().endpoints.filter((e) => canon(e.file) === f && e.line <= line + 1).sort((a, b) => b.line - a.line)
+  return here[0] && line - here[0].line <= 60 ? here[0] : undefined
+}
+const testApi = (ep: ApiEndpoint) => openApiRequest(requestFromEndpoint(ep))
+const flowOfApi = (ep: ApiEndpoint) => openFlow({ method: ep.method, path: ep.path }, `${ep.method} ${ep.path}`)
+
+// CodeLens above every route in the code: "▶ Test API" · "Request flow" — so it's obvious where to test an endpoint
+let lensCmds: { test: string; flow: string } | null = null
+let lensEmitter: monaco.Emitter<monaco.languages.CodeLensProvider> | null = null
+function installApiLenses(ed: monaco.editor.IStandaloneCodeEditor) {
+  if (lensCmds) return
+  lensCmds = {
+    test: ed.addCommand(0, (_a, ep: ApiEndpoint) => testApi(ep)) || '',
+    flow: ed.addCommand(0, (_a, ep: ApiEndpoint) => flowOfApi(ep)) || ''
+  }
+  lensEmitter = new monaco.Emitter<monaco.languages.CodeLensProvider>()
+  monaco.languages.registerCodeLensProvider('*', {
+    onDidChange: lensEmitter.event,
+    provideCodeLenses(model) {
+      const file = fsOf(model)
+      if (!file || !lensCmds) return { lenses: [], dispose() {} }
+      const f = canon(file)
+      const lenses = getState().endpoints.filter((e) => canon(e.file) === f && e.line <= model.getLineCount()).flatMap((e) => {
+        const range = new monaco.Range(e.line, 1, e.line, 1)
+        return [
+          { range, command: { id: lensCmds!.test, title: `▶ Test API  ${e.method} ${e.path}`, arguments: [e] } },
+          { range, command: { id: lensCmds!.flow, title: 'Request flow', arguments: [e] } }
+        ]
+      })
+      return { lenses, dispose() {} }
+    }
+  })
+  // endpoints load / change after the editor exists → refresh the lenses
+  let last = getState().endpoints
+  subscribeStore((st) => { if (st.endpoints !== last) { last = st.endpoints; lensEmitter?.fire({} as monaco.languages.CodeLensProvider) } })
+}
+function subscribeStore(fn: (st: ReturnType<typeof getState>) => void) { useStore.subscribe(fn) }
+
+/** Right-click menu for the code editor: grouped, with submenus, and only what applies at the cursor. */
+function editorMenu(ed: monaco.editor.IStandaloneCodeEditor, pluginItems: MenuItem[]): MenuItem[] {
+  const model = ed.getModel()
+  const pos = ed.getPosition()
+  if (!model || !pos) return []
+  const file = fsOf(model)
+  // Code flow only applies to a function / method / class name (a definition or a call), not to variables
+  const w = model.getWordAtPosition(pos)
+  const lineText = model.getLineContent(pos.lineNumber)
+  const after = w ? lineText.slice(w.endColumn - 1) : ''
+  const before = w ? lineText.slice(0, w.startColumn - 1) : ''
+  const isCallable = !!w && /^[A-Za-z_$][\w$]*$/.test(w.word) && (
+    /^\s*(<[^>()]*>)?\s*\(/.test(after) ||                                        // name( … — a call or a definition
+    /\b(def|function|fun|func|fn|class|interface|object|struct|trait|enum)\s+$/.test(before) ||
+    /^\s*[:=]\s*(async\s*)?(\([^)]*\)\s*(:\s*[^=]+)?=>|function\b)/.test(after)   // const name = (…) => / function
+  )
+  const sym = isCallable ? w!.word : undefined
+  const sel = ed.getSelection()
+  const hasSel = !!sel && !sel.isEmpty()
+  const ep = endpointAt(file, pos.lineNumber)
+  const run = (id: string) => () => { ed.focus(); void ed.getAction(id)?.run() }
+  const mod = getState().platform === 'darwin' ? '⌘' : 'Ctrl+'
+  const alt = getState().platform === 'darwin' ? '⌥' : 'Alt+'
+  const items: MenuItem[] = []
+
+  if (ep) {
+    items.push({ label: `Test this API  ${ep.method} ${ep.path}`, icon: 'send', action: () => testApi(ep) })
+    items.push({ separator: true, label: '' })
+  }
+  items.push({ label: 'Go to', icon: 'go-to-file', children: [
+    { label: 'Definition', icon: 'symbol-method', hint: 'F12', action: run('editor.action.revealDefinition') },
+    { label: 'Type definition', icon: 'symbol-class', action: run('editor.action.goToTypeDefinition') },
+    { label: 'Implementations', icon: 'symbol-interface', hint: `${mod}F12`, action: run('editor.action.goToImplementation') },
+    { label: 'References', icon: 'references', hint: 'Shift+F12', action: run('editor.action.goToReferences') },
+    { separator: true, label: '' },
+    { label: 'Peek definition', icon: 'eye', hint: `${alt}F12`, action: run('editor.action.peekDefinition') },
+    { label: 'Symbol in this file…', icon: 'symbol-namespace', hint: `${mod}Shift+O`, action: run('editor.action.quickOutline') }
+  ] })
+  if (sym && file) {
+    items.push({ label: 'Code flow', icon: 'type-hierarchy', children: [
+      { label: `Who calls ${sym}`, icon: 'call-incoming', hint: `${mod}${alt}H`, action: () => showHierarchy(file, pos.lineNumber, pos.column, 'incoming') },
+      { label: `What ${sym} calls`, icon: 'call-outgoing', action: () => showHierarchy(file, pos.lineNumber, pos.column, 'outgoing') },
+      { label: 'Request flow diagram (UI → DB)', icon: 'git-merge', action: () => (ep ? flowOfApi(ep) : openFlow({ file, line: pos.lineNumber })) }
+    ] })
+  }
+  items.push({ label: 'AI', icon: 'sparkle', children: [
+    { label: 'Ask about this…', icon: 'comment-discussion', hint: `${mod}L`, action: () => askAbout(ed, () => '') },
+    { label: 'Explain', icon: 'book', action: () => askAbout(ed, (w) => `Explain the code at ${w}: what it does, why, and anything surprising.`, true) },
+    { label: 'Find bugs (@qa)', icon: 'bug', action: () => askAbout(ed, (w) => `@qa check the code at ${w} for bugs and edge cases.`, true) },
+    { label: 'Write tests', icon: 'beaker', action: () => askAbout(ed, (w) => `Write tests for the code at ${w}, following this project's existing test setup. Run them.`) },
+    { label: 'Improve / refactor…', icon: 'wand', action: () => askAbout(ed, (w) => `Refactor the code at ${w} to be clearer and safer without changing behavior. `) },
+    { separator: true, label: '' },
+    { label: 'Explain callers & callees', icon: 'type-hierarchy', action: () => askAbout(ed, (w) => `For the function/class at ${w}: list its callers and its callees as file:line (a short tree), and open the most important caller.`, true) },
+    { label: 'Trace the request flow', icon: 'git-merge', action: () => askAbout(ed, (w) => `Trace the full request flow through the code at ${w}: from the UI/entry point that triggers it, through routes/controllers/services, down to the database or external calls. Give it as a numbered chain with file:line for every hop, then open the entry point.`, true) }
+  ] })
+  items.push({ label: 'Refactor', icon: 'tools', children: [
+    { label: 'Rename symbol', icon: 'edit', hint: 'F2', action: run('editor.action.rename') },
+    { label: 'Change all occurrences', icon: 'replace-all', hint: `${mod}F2`, action: run('editor.action.changeAll') },
+    { label: 'Quick fix…', icon: 'lightbulb', hint: `${mod}.`, action: run('editor.action.quickFix') },
+    { label: 'Format document', icon: 'list-flat', hint: 'Shift+Alt+F', action: run('editor.action.formatDocument') }
+  ] })
+  if (pluginItems.length) items.push({ label: 'Plugins', icon: 'extensions', children: pluginItems })
+  items.push({ separator: true, label: '' })
+  items.push({ label: hasSel ? 'Add selection to chat' : 'Add this line to chat', icon: 'add', action: () => askAbout(ed, () => getState().composerDraft?.text || '') })
+  items.push({ separator: true, label: '' })
+  items.push({ label: 'Cut', icon: 'blank', hint: `${mod}X`, disabled: !hasSel, action: () => { ed.focus(); document.execCommand('cut') } })
+  items.push({ label: 'Copy', icon: 'blank', hint: `${mod}C`, disabled: !hasSel, action: () => { ed.focus(); document.execCommand('copy') } })
+  items.push({ label: 'Paste', icon: 'blank', hint: `${mod}V`, action: async () => {
+    const text = await navigator.clipboard.readText().catch(() => '')
+    const range = ed.getSelection()
+    if (text && range) { ed.focus(); ed.executeEdits('paste', [{ range, text, forceMoveMarkers: true }]); ed.pushUndoStop() }
+  } })
+  items.push({ separator: true, label: '' })
+  items.push({ label: 'Command palette', icon: 'symbol-event', hint: `${mod}Shift+P`, action: () => setState({ modal: 'commands' }) })
+  return items
+}
+
 export function EditorArea() {
   const tabs = useStore((s) => s.tabs)
   const active = useStore((s) => s.activeTab)
@@ -47,6 +168,7 @@ export function EditorArea() {
   const diffHost = useRef<HTMLDivElement>(null)
   const diffEd = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
   const diffModels = useRef<monaco.editor.ITextModel[]>([])
+  const pluginMenu = useRef<MenuItem[]>([])
 
   // side-by-side diff tabs (git changes, commits)
   useEffect(() => {
@@ -84,9 +206,11 @@ export function EditorArea() {
       bracketPairColorization: { enabled: true },
       guides: { bracketPairs: 'active' },
       stickyScroll: { enabled: true },
-      padding: { top: 6 }
+      padding: { top: 6 },
+      contextmenu: false
     })
     editor.current = ed
+    ;(host.current as unknown as { __editor: unknown }).__editor = ed // automation hook (UI tests)
     decorations.current = ed.createDecorationsCollection()
     attachDebugFeatures(ed)
 
@@ -95,32 +219,25 @@ export function EditorArea() {
       if (p) void saveFile(p)
     })
 
-    // ---- right-click → AI actions (chat ⇄ IDE) ----
-    const actions: [string, string, string, (ed: monaco.editor.IStandaloneCodeEditor) => void, number[]?][] = [
-      ['openxpy.ask', 'Ask AI about this…', '1_ai', (e) => askAbout(e, () => ''), [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL]],
-      ['openxpy.explain', 'AI: Explain this code', '1_ai', (e) => askAbout(e, (w) => `Explain the code at ${w}: what it does, why, and anything surprising.`, true)],
-      ['openxpy.callers', 'AI: Show callers / callees', '1_ai', (e) => askAbout(e, (w) => `For the function/class at ${w}: list its callers and its callees as file:line (a short tree), and open the most important caller.`, true)],
-      ['openxpy.flow', 'AI: Trace request flow (UI → DB)', '1_ai', (e) => askAbout(e, (w) => `Trace the full request flow through the code at ${w}: from the UI/entry point that triggers it, through routes/controllers/services, down to the database or external calls. Give it as a numbered chain with file:line for every hop, then open the entry point.`, true)],
-      ['openxpy.bugs', 'AI: Find bugs here (@qa)', '1_ai', (e) => askAbout(e, (w) => `@qa check the code at ${w} for bugs and edge cases.`, true)],
-      ['openxpy.tests', 'AI: Write tests for this', '1_ai', (e) => askAbout(e, (w) => `Write tests for the code at ${w}, following this project's existing test setup. Run them.`)],
-      ['openxpy.refactor', 'AI: Improve / refactor…', '1_ai', (e) => askAbout(e, (w) => `Refactor the code at ${w} to be clearer and safer without changing behavior. `)],
-      ['openxpy.addctx', 'Add Selection to Chat', '2_ctx', (e) => askAbout(e, () => getState().composerDraft?.text || '')]
-    ]
+    // ---- keyboard shortcuts (the right-click menu is built in editorMenu) ----
+    ed.addAction({ id: 'openxpy.ask', label: 'Ask AI about this…', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL], run: (e) => askAbout(e as monaco.editor.IStandaloneCodeEditor, () => '') })
     ed.addAction({
-      id: 'openxpy.callHierarchy', label: 'Show Call Hierarchy', contextMenuGroupId: 'navigation', contextMenuOrder: 1.6,
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
+      id: 'openxpy.callHierarchy', label: 'Who calls this', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
       run: (e) => { const m = e.getModel(); const p = e.getPosition(); if (m && p) showHierarchy(fsOf(m)!, p.lineNumber, p.column) }
     })
-    ed.addAction({
-      id: 'openxpy.flowDiagram', label: 'Show Request Flow (diagram)', contextMenuGroupId: 'navigation', contextMenuOrder: 1.8,
-      run: (e) => { const m = e.getModel(); const p = e.getPosition(); if (m && p) openFlow({ file: fsOf(m)!, line: p.lineNumber }) }
+    ed.onContextMenu((e) => {
+      const be = e.event.browserEvent
+      be.preventDefault()
+      const p = e.target.position
+      const sel = ed.getSelection()
+      if (p && (!sel || sel.isEmpty() || !sel.containsPosition(p))) ed.setPosition(p)
+      if (!ed.getModel()) return
+      showMenu({ clientX: be.clientX, clientY: be.clientY, preventDefault: () => {} }, editorMenu(ed, pluginMenu.current))
     })
-    ed.addAction({
-      id: 'openxpy.callees', label: 'Show Callees (what this calls)', contextMenuGroupId: 'navigation', contextMenuOrder: 1.7,
-      run: (e) => { const m = e.getModel(); const p = e.getPosition(); if (m && p) showHierarchy(fsOf(m)!, p.lineNumber, p.column, 'outgoing') }
-    })
-    actions.forEach(([id, label, group, run, keybindings], i) =>
-      ed.addAction({ id, label, contextMenuGroupId: group, contextMenuOrder: i, keybindings, run: () => run(ed) }))
+    installApiLenses(ed)
+    // keep the "Test API" lenses in sync with the code: re-scan endpoints after a save
+    let scan: ReturnType<typeof setTimeout>
+    ed.onDidChangeModelContent(() => { clearTimeout(scan); scan = setTimeout(() => { if (!isDirty(fsOf(ed.getModel()) || '')) void refreshEndpoints() }, 1500) })
 
     let t: ReturnType<typeof setTimeout>
     const pushContext = () => {
@@ -153,16 +270,15 @@ export function EditorArea() {
   const pluginCmds = useMemo(() => activePlugins({ ...getState(), plugins: pluginsAll, projectId: pluginsProject }).flatMap((p) => (p.manifest.contributes?.commands || []).filter((c) => c.context?.includes('editor')).map((c) => ({ pid: p.id, c }))), [pluginsAll, pluginsProject])
   const pluginKey = pluginCmds.map((x) => x.pid + x.c.id).join('|')
   useEffect(() => {
-    const ed = editor.current
-    if (!ed) return
-    const subs = pluginCmds.map(({ pid, c }, i) => ed.addAction({
-      id: `plugin.${pid}.${c.id}`, label: c.title, contextMenuGroupId: '3_plugins', contextMenuOrder: i,
-      run: (e) => {
+    pluginMenu.current = pluginCmds.map(({ pid, c }) => ({
+      label: c.title, icon: 'extensions',
+      action: () => {
+        const e = editor.current
+        if (!e) return
         const m = e.getModel(); const sel = e.getSelection(); const file = fsOf(m)
         void runPluginCommand(pid, c.id, { file, fileDir: file?.replace(/[\\/][^\\/]+$/, ''), fileName: file?.split(/[\\/]/).pop(), line: String(e.getPosition()?.lineNumber || ''), selection: m && sel && !sel.isEmpty() ? m.getValueInRange(sel) : undefined })
       }
     }))
-    return () => subs.forEach((s) => s.dispose())
   }, [pluginKey])
 
   useEffect(() => { editor.current?.updateOptions({ fontSize }) }, [fontSize])

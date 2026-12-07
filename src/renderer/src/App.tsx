@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import type { GitInfo } from '@shared/types'
 import { type BottomTab, useStore, setState, getState, activeProject, selectProject, showMenu, saveFile, addProjectFromFolder, activeSession, debugControl, startDebug, openArchitecture, activePlugins } from './store'
-import { ChatPanel, CHAT_LIST_W } from './components/ChatPanel'
+import { ChatPanel } from './components/ChatPanel'
 import { EditorArea } from './components/EditorArea'
 import { RightPanel } from './components/FileTree'
-import { BottomPanel } from './components/BottomPanel'
+import { BottomPanel, PANEL_TOOLS } from './components/BottomPanel'
 import { Splitter } from './components/Splitter'
 import { ContextMenu, Toast } from './components/Overlays'
 import { Dialogs } from './components/Dialogs'
@@ -39,7 +39,7 @@ export function App() {
       <TopBar />
       <div className="workbench">
         {showChat && <>
-          <div className="pane chat-pane" style={{ width: sizes.chat + (showChatList ? CHAT_LIST_W : 0) }}><ChatPanel /></div>
+          <div className="pane chat-pane" style={{ width: sizes.chat + (showChatList ? sizes.chatList : 0) }}><ChatPanel /></div>
           <Splitter dir="v" onDrag={(d, s) => {
             if (s) start.current.chat = getState().sizes.chat
             setState({ sizes: { ...getState().sizes, chat: clamp(start.current.chat + d, 300, window.innerWidth * 0.6) } })
@@ -83,13 +83,12 @@ function RunDialogHost() {
 function CollapsedPanelBar() {
   const runs = useStore((s) => s.runs)
   const nRunning = Object.values(runs).filter((r) => r.status === 'running' && r.kind !== 'log').length
-  const items: [BottomTab, string, string][] = [['run', 'play-circle', 'Run'], ['debug', 'debug-alt', 'Debug'], ['terminal', 'terminal', 'Terminal'], ['problems', 'warning', 'Problems'], ['hierarchy', 'type-hierarchy-sub', 'Call Hierarchy'], ['ci', 'git-pull-request', 'PRs & CI'], ['reviews', 'checklist', 'Reviews']]
   return (
     <div className="panel-collapsed">
       <button className="icon-btn" title="Show panel (Ctrl+J)" onClick={() => setState({ showBottom: true })}><i className="codicon codicon-chevron-up" /></button>
-      {items.map(([id, icon, label]) => (
-        <button key={id} className="collapsed-tab" onClick={() => setState({ showBottom: true, bottomTab: id })}>
-          <i className={`codicon codicon-${icon}`} /> {label}{id === 'run' && nRunning > 0 && <span className="badge run">{nRunning}</span>}
+      {PANEL_TOOLS.map((t) => (
+        <button key={t.id} className="collapsed-tab" title={t.tip} onClick={() => setState({ showBottom: true, bottomTab: t.id })}>
+          <i className={`codicon codicon-${t.icon}`} /> {t.label}{t.id === 'run' && nRunning > 0 && <span className="badge run">{nRunning}</span>}
         </button>
       ))}
     </div>

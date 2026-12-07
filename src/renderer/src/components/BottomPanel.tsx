@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { Review, RoleId } from '@shared/types'
-import { useStore, setState, activeProject, getState, draft, openFile } from '../store'
+import { useStore, setState, activeProject, getState, draft, openFile, showMenu, type BottomTab } from '../store'
 import { Markdown } from './Markdown'
 import { RunPanel } from './RunPanel'
 import { ProblemsPanel, HierarchyPanel } from './CodePanels'
@@ -14,39 +14,54 @@ import { roleUi, allRoleIds, reviewerRoleIds, VERDICT_UI, stripVerdict } from '.
 
 interface TermTab { key: number; id: number | null; cwd: string; title: string; initial?: string }
 
-export function BottomPanel() {
-  const tab = useStore((s) => s.bottomTab)
-  const reviews = useStore((s) => s.reviews)
-  const running = reviews.some((r) => r.status === 'running')
+/** The tools that open in the bottom panel (picked from the right sidebar or the slim bar when the panel is closed). */
+export const PANEL_TOOLS: { id: BottomTab; icon: string; label: string; tip: string }[] = [
+  { id: 'run', icon: 'play-circle', label: 'Run', tip: 'Start/stop your app and read its logs' },
+  { id: 'debug', icon: 'debug-alt', label: 'Debug', tip: 'Breakpoints, variables, call stack, snapshots' },
+  { id: 'terminal', icon: 'terminal', label: 'Terminal', tip: 'Command line in the project folder' },
+  { id: 'problems', icon: 'warning', label: 'Problems', tip: 'Errors and warnings in your code' },
+  { id: 'ci', icon: 'git-pull-request', label: 'PRs & CI', tip: 'Pull requests and build pipelines' },
+  { id: 'reviews', icon: 'checklist', label: 'Reviews', tip: 'Independent @product / @qa / @release reviews and @boss decisions' }
+]
+
+/** Live status next to a tool's name: running apps, debugger state, problem counts, last review verdict. */
+export function PanelBadge({ id }: { id: BottomTab }) {
   const runs = useStore((s) => s.runs)
   const diags = useStore((s) => s.diagnostics)
-  const nRunning = Object.values(runs).filter((r) => r.status === 'running' && r.kind !== 'log').length
-  const anyFailed = Object.values(runs).some((r) => r.status === 'failed')
+  const reviews = useStore((s) => s.reviews)
   const ses = useStore(activeSession)
-  const nErr = Object.values(diags).reduce((n, d) => n + d.filter((x) => x.severity === 'error').length, 0)
-  const nWarn = Object.values(diags).reduce((n, d) => n + d.filter((x) => x.severity === 'warning').length, 0)
+  if (id === 'run') {
+    const n = Object.values(runs).filter((r) => r.status === 'running' && r.kind !== 'log').length
+    if (n) return <span className="badge run">{n}</span>
+    return Object.values(runs).some((r) => r.status === 'failed') ? <span className="badge err">!</span> : null
+  }
+  if (id === 'debug') return ses && ses.status !== 'ended' ? <span className={`badge ${ses.status === 'stopped' ? 'warn' : 'run'}`}>{ses.status === 'stopped' ? 'paused' : '●'}</span> : null
+  if (id === 'problems') {
+    const nErr = Object.values(diags).reduce((n, d) => n + d.filter((x) => x.severity === 'error').length, 0)
+    const nWarn = Object.values(diags).reduce((n, d) => n + d.filter((x) => x.severity === 'warning').length, 0)
+    return <>{nErr > 0 && <span className="badge err">{nErr}</span>}{nWarn > 0 && <span className="badge warn">{nWarn}</span>}</>
+  }
+  if (id === 'reviews') {
+    if (reviews.some((r) => r.status === 'running')) return <i className="codicon codicon-loading codicon-modifier-spin" />
+    const v = reviews[0]?.reports.boss?.verdict
+    return v ? <span className={`verdict tiny ${VERDICT_UI[v].cls}`}>{VERDICT_UI[v].label}</span> : null
+  }
+  return null
+}
+
+export function BottomPanel() {
+  const tab = useStore((s) => s.bottomTab)
+  const hier = useStore((s) => s.hierarchy)
+  const tool = PANEL_TOOLS.find((t) => t.id === tab)
+  const title = tab === 'hierarchy'
+    ? { icon: hier?.dir === 'outgoing' ? 'call-outgoing' : 'call-incoming', label: 'Code flow' }
+    : { icon: tool?.icon || 'layout-panel', label: tool?.label || '' }
+  const switchMenu = (e: React.MouseEvent) => showMenu(e, PANEL_TOOLS.map((t) => ({ label: t.label, icon: t.icon, action: () => setState({ bottomTab: t.id }) })))
   return (
     <div className="bottom-panel">
-      <div className="panel-tabs">
-        <button className={tab === 'run' ? 'active' : ''} onClick={() => setState({ bottomTab: 'run' })}>
-          <i className="codicon codicon-play-circle" /> Run
-          {nRunning > 0 && <span className="badge run">{nRunning}</span>}
-          {anyFailed && !nRunning && <span className="badge err">!</span>}
-        </button>
-        <button className={tab === 'debug' ? 'active' : ''} onClick={() => setState({ bottomTab: 'debug' })}>
-          <i className="codicon codicon-debug-alt" /> Debug
-          {ses && ses.status !== 'ended' && <span className={`badge ${ses.status === 'stopped' ? 'warn' : 'run'}`}>{ses.status === 'stopped' ? 'paused' : '●'}</span>}
-        </button>
-        <button className={tab === 'terminal' ? 'active' : ''} onClick={() => setState({ bottomTab: 'terminal' })}><i className="codicon codicon-terminal" /> Terminal</button>
-        <button className={tab === 'problems' ? 'active' : ''} onClick={() => setState({ bottomTab: 'problems' })}>
-          <i className="codicon codicon-warning" /> Problems
-          {nErr > 0 && <span className="badge err">{nErr}</span>}{nWarn > 0 && <span className="badge warn">{nWarn}</span>}
-        </button>
-        <button className={tab === 'hierarchy' ? 'active' : ''} onClick={() => setState({ bottomTab: 'hierarchy' })}><i className="codicon codicon-type-hierarchy-sub" /> Call Hierarchy</button>
-        <button className={tab === 'ci' ? 'active' : ''} onClick={() => setState({ bottomTab: 'ci' })}><i className="codicon codicon-git-pull-request" /> PRs & CI</button>
-        <button className={tab === 'reviews' ? 'active' : ''} onClick={() => setState({ bottomTab: 'reviews' })}>
-          <i className={`codicon codicon-${running ? 'loading codicon-modifier-spin' : 'checklist'}`} /> Reviews
-          {reviews[0]?.reports.boss?.verdict && <span className={`verdict tiny ${VERDICT_UI[reviews[0].reports.boss.verdict].cls}`}>{VERDICT_UI[reviews[0].reports.boss.verdict].label}</span>}
+      <div className="panel-head">
+        <button className="panel-title" title="Switch tool" onClick={switchMenu}>
+          <i className={`codicon codicon-${title.icon}`} /> {title.label} <PanelBadge id={tab} /> <i className="codicon codicon-chevron-down panel-title-caret" />
         </button>
         <span className="spacer" />
         <button className="icon-btn" title="Hide panel (Ctrl+J)" onClick={() => setState({ showBottom: false })}><i className="codicon codicon-chevron-down" /></button>

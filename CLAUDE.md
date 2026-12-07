@@ -95,3 +95,8 @@ Must work on Windows AND macOS. Fixing one OS must not regress the other.
 - zustand selectors must return stable references: never `useStore((s) => list.flatMap(...))` — React 19 loops forever and the
   window goes blank. Select the stable slice (`s.plugins`) and derive with useMemo.
 - UI text in English; handle IME (`isComposing`) on Enter.
+- UX rule (Peiyi): show things on demand, not as permanent clutter. The editor right-click menu is ours (`contextmenu: false`,
+  `editorMenu()` in EditorArea.tsx): grouped submenus (Go to / Code flow / AI / Refactor / Plugins); Code flow only on a
+  function/class name; `Test this API` on top inside a route handler; CodeLens `▶ Test API · Request flow` above routes.
+  Menus support `children` (submenus) via `MenuItem`. Bottom-panel tools are listed once in `PANEL_TOOLS` (BottomPanel.tsx) and
+  picked from the right-sidebar tool hub (`togglePanel`) or the slim bar; the panel itself has no tab row.

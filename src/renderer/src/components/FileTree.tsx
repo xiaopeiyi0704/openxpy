@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TreeEntry } from '@shared/types'
-import { useStore, activeProject, openFile, showMenu, addContext, draft, toast, relPath, setState, closeTab, getState, activePlugins, runPluginCommand, type MenuItem } from '../store'
+import { useStore, activeProject, openFile, showMenu, addContext, draft, toast, relPath, setState, closeTab, getState, activePlugins, runPluginCommand, type MenuItem, togglePanel } from '../store'
+import { PANEL_TOOLS, PanelBadge } from './BottomPanel'
 import { fileIcon } from './icons'
 import { GitPanel } from './GitPanel'
 import { DbPanel } from './DbPanel'
@@ -15,14 +16,29 @@ export function RightPanel() {
   const tab = useStore((s) => s.rightTab)
   const git = useStore((s) => s.gitStatus)
   const changes = git?.isRepo ? git.staged.length + git.unstaged.length + git.conflicts.length : 0
+  const showBottom = useStore((s) => s.showBottom)
+  const bottomTab = useStore((s) => s.bottomTab)
+  const views: { id: typeof tab; icon: string; label: string; tip: string; badge?: React.ReactNode }[] = [
+    { id: 'files', icon: 'files', label: 'Project', tip: 'Project files' },
+    { id: 'search', icon: 'search', label: 'Search', tip: 'Search in all files (Ctrl+Shift+F)' },
+    { id: 'git', icon: 'source-control', label: 'Git', tip: 'Changes, commits, branches', badge: changes > 0 && <span className="badge run">{changes}</span> },
+    { id: 'db', icon: 'database', label: 'Database', tip: 'Connect to and query databases' },
+    { id: 'api', icon: 'plug', label: 'API', tip: 'Test your API endpoints (like Postman)' }
+  ]
   return (
     <div className="right-panel">
-      <div className="panel-tabs">
-        <button className={tab === 'files' ? 'active' : ''} onClick={() => setState({ rightTab: 'files' })}><i className="codicon codicon-files" /> Project</button>
-        <button className={tab === 'search' ? 'active' : ''} onClick={() => setState({ rightTab: 'search' })}><i className="codicon codicon-search" /> Search</button>
-        <button className={tab === 'git' ? 'active' : ''} onClick={() => setState({ rightTab: 'git' })} title="Git"><i className="codicon codicon-source-control" /> Git{changes > 0 && <span className="badge run">{changes}</span>}</button>
-        <button className={tab === 'db' ? 'active' : ''} onClick={() => setState({ rightTab: 'db' })} title="Databases"><i className="codicon codicon-database" /> DB</button>
-        <button className={tab === 'api' ? 'active' : ''} onClick={() => setState({ rightTab: 'api' })} title="API tester"><i className="codicon codicon-plug" /> API</button>
+      <div className="tool-hub">
+        {views.map((v) => (
+          <button key={v.id} className={`hub-btn${tab === v.id ? ' active' : ''}`} title={v.tip} onClick={() => setState({ rightTab: v.id })}>
+            <i className={`codicon codicon-${v.icon}`} /> {v.label}{v.badge}
+          </button>
+        ))}
+        <span className="hub-sep" />
+        {PANEL_TOOLS.map((t) => (
+          <button key={t.id} className={`hub-btn panel${showBottom && bottomTab === t.id ? ' active' : ''}`} title={`${t.tip} — opens below`} onClick={() => togglePanel(t.id)}>
+            <i className={`codicon codicon-${t.icon}`} /> {t.label}<PanelBadge id={t.id} />
+          </button>
+        ))}
       </div>
       {tab === 'files' ? <FileTree /> : tab === 'search' ? <SearchPanel /> : tab === 'git' ? <GitPanel /> : tab === 'db' ? <DbPanel /> : <ApiPanel />}
     </div>

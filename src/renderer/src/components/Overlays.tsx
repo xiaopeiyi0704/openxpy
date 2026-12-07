@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useStore, setState } from '../store'
+import { useStore, setState, type MenuItem } from '../store'
 
 export function ContextMenu() {
   const menu = useStore((s) => s.menu)
@@ -32,12 +32,35 @@ export function ContextMenu() {
   if (!menu) return null
   return (
     <div ref={ref} className="ctx-menu" style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
-      {menu.items.map((it, i) =>
-        it.separator ? <div key={i} className="ctx-sep" /> : (
+      <MenuItems items={menu.items} />
+    </div>
+  )
+}
+
+function MenuItems({ items }: { items: MenuItem[] }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const hover = (i: number | null) => { clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(i), i === null ? 250 : 80) }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <>
+      {items.map((it, i) =>
+        it.separator ? <div key={i} className="ctx-sep" /> : it.children ? (
+          <div key={i} className="ctx-sub-wrap" onMouseEnter={() => hover(i)} onMouseLeave={() => hover(null)}>
+            <button className={`ctx-item${open === i ? ' open' : ''}`} disabled={it.disabled} onClick={() => setOpen(i)}
+              onKeyDown={(e) => { if (e.key === 'ArrowRight') setOpen(i) }}>
+              <i className={`codicon codicon-${it.icon || 'blank'}`} />
+              <span className="ctx-label">{it.label}</span>
+              <i className="codicon codicon-chevron-right ctx-arrow" />
+            </button>
+            {open === i && <SubMenu items={it.children} onClose={() => setOpen(null)} />}
+          </div>
+        ) : (
           <button
             key={i}
             className={`ctx-item${it.danger ? ' danger' : ''}`}
             disabled={it.disabled}
+            onMouseEnter={() => hover(null)}
             onClick={() => { setState({ menu: null }); it.action?.() }}
           >
             <i className={`codicon codicon-${it.icon || 'blank'}`} />
@@ -46,6 +69,26 @@ export function ContextMenu() {
           </button>
         )
       )}
+    </>
+  )
+}
+
+/** A submenu next to its parent item; flips to the left / up when it would leave the window. */
+function SubMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [style, setStyle] = useState<React.CSSProperties>({ left: '100%', top: -5, visibility: 'hidden' })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const parent = el.parentElement!.getBoundingClientRect()
+    const left = parent.right + r.width > window.innerWidth - 4 ? { right: '100%' } : { left: '100%' }
+    const overflowY = parent.top - 5 + r.height - (window.innerHeight - 4)
+    setStyle({ ...left, top: overflowY > 0 ? -5 - overflowY : -5, visibility: 'visible' })
+  }, [items])
+  return (
+    <div ref={ref} className="ctx-menu ctx-submenu" style={style} onKeyDown={(e) => { if (e.key === 'ArrowLeft') onClose() }}>
+      <MenuItems items={items} />
     </div>
   )
 }

@@ -21,8 +21,8 @@ Scroll to zoom, drag to move, click for details (what it uses, what uses it, its
 
 ## Request flow
 
-Right-click an endpoint in the API panel → *Show request flow*, or right-click any function in the editor →
-*Show Request Flow (diagram)*. You get a lane diagram from the UI code that calls it, through handler → services →
+Right-click an endpoint in the API panel → *Show request flow*, click **Request flow** above a route in the code, or
+right-click a function name in the editor → **Code flow** → *Request flow diagram*. You get a lane diagram from the UI code that calls it, through handler → services →
 repositories, down to each table with SELECT / INSERT / UPDATE / DELETE. Every step is clickable.
 
 From the diagram: **Try it** (API tester), **Breakpoints on each step**, **Snapshot each step**, **✨ Explain this flow**.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.4
+
+- Editor right-click menu reorganized into submenus: **Go to**, **Code flow**, **AI**, **Refactor** (+ Plugins). Code flow
+  (who calls this / what it calls / request-flow diagram) only appears on a function or class name.
+- Test an API from the code: **▶ Test API** · **Request flow** links above every route, and **Test this API** at the top of the
+  right-click menu inside a handler; the request opens with params, headers and a JSON body generated from the model.
+- The tools that open in the bottom panel (Run, Debug, Terminal, Problems, PRs & CI, Reviews) moved into the right sidebar next
+  to Project/Search/Git/Database/API, wrapping onto more rows; click to open, click again to close. The bottom panel shows only
+  the chosen tool with a compact title, so it has more room. Call hierarchy is no longer a permanent tab — it opens on demand.
+- The chat list is resizable: drag its right edge.
+
 ## 0.1.3
 
 - Chat list column left of the chat: New chat on top, project name + count, pinned chats first, hover to pin /

@@ -52,4 +52,4 @@ Codex CLI, Gemini CLI or any command-line tool. Each review role can use a diffe
 | Search in project | `Ctrl+Shift+F` | `⌘⇧F` |
 | Toggle panel / files | `Ctrl+J` / `Ctrl+B` | `⌘J` / `⌘B` |
 | Debug / continue · step over · into · out · stop | `F5` · `F10` · `F11` · `Shift+F11` · `Shift+F5` | same |
-| Call hierarchy | `Ctrl+Alt+H` | `⌘⌥H` |
+| Who calls this (Code flow) | `Ctrl+Alt+H` | `⌘⌥H` |

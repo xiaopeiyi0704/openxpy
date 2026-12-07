@@ -2,19 +2,26 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, ChatMessage, Quote, RoleId } from '@shared/types'
 import { visibleChatTabs, closeChatTab, updateChat, activePlugins, useStore, send, newChat, openChat, deleteChat, openFile, showMenu, setState, getState, draft, relPath, addContext, activeProject, attachFiles, pickAttachments, removeAttachment, quoteMessage } from '../store'
 import { Markdown } from './Markdown'
+import { Splitter } from './Splitter'
 import { roleUi, allRoleIds, reviewerRoleIds, VERDICT_UI, stripVerdict } from './roles'
 import { parseVerdictClient } from './verdict'
 
 
-export const CHAT_LIST_W = 220
-
 export function ChatPanel() {
   const showList = useStore((s) => s.showChatList)
   const project = useStore(activeProject)
+  const startW = useRef(0)
   if (!project) return <div className="chat-panel"><div className="empty-hint">Add a project to start.</div></div>
   return (
     <div className="chat-split">
-      {showList && <ChatList />}
+      {showList && <>
+        <ChatList />
+        <Splitter dir="v" onDrag={(d, first) => {
+          const s = getState().sizes
+          if (first) startW.current = s.chatList
+          setState({ sizes: { ...s, chatList: Math.round(Math.max(150, Math.min(420, startW.current + d))) } })
+        }} />
+      </>}
       <ChatMain />
     </div>
   )
@@ -50,12 +57,13 @@ function ChatList() {
   const runningMap = useStore((s) => s.running)
   const project = useStore(activeProject)
   const [editing, setEditing] = useState<string | null>(null)
+  const listW = useStore((s) => s.sizes.chatList)
   const rows = useMemo(() => {
     const all = chat && !chats.some((c) => c.id === chat.id) ? [chat, ...chats] : chats
     return [...all].sort((x, y) => Number(!!y.pinned) - Number(!!x.pinned) || y.updatedAt - x.updatedAt)
   }, [chats, chat])
   return (
-    <div className="chat-side" style={{ width: CHAT_LIST_W }}>
+    <div className="chat-side" style={{ width: listW }}>
       <button className="chat-side-new" onClick={() => void newChat()}><i className="codicon codicon-add" /> New chat</button>
       <div className="chat-side-head"><span>{project?.name}</span><span className="count">{rows.length}</span></div>
       <div className="chat-side-list">

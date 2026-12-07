@@ -1,6 +1,6 @@
 {
   "name": "openxpy",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "openxpy — the open-source AI-first IDE: chat on the left, a real IDE on the right, bring your own LLM.",
   "license": "Apache-2.0",
   "private": true,

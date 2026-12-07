@@ -10,7 +10,7 @@ export interface Reveal { path: string; line?: number; endLine?: number; focus?:
 export type BottomTab = 'run' | 'debug' | 'terminal' | 'problems' | 'hierarchy' | 'ci' | 'reviews'
 export interface HierarchyReq { file: string; line: number; column: number; dir: 'incoming' | 'outgoing'; nonce: number }
 export type Modal = null | 'settings' | 'addProject' | 'quickOpen' | 'commands'
-export interface MenuItem { label: string; icon?: string; hint?: string; danger?: boolean; disabled?: boolean; action?: () => void; separator?: boolean }
+export interface MenuItem { label: string; icon?: string; hint?: string; danger?: boolean; disabled?: boolean; action?: () => void; separator?: boolean; children?: MenuItem[] }
 
 type ChatMeta = Omit<Chat, 'messages'>
 
@@ -48,7 +48,7 @@ interface State {
   showFiles: boolean
   showBottom: boolean
   bottomTab: BottomTab
-  sizes: { chat: number; files: number; bottom: number }
+  sizes: { chat: number; files: number; bottom: number; chatList: number }
   modal: Modal
   menu: { x: number; y: number; items: MenuItem[] } | null
   toast: { text: string; kind: 'info' | 'error'; nonce: number } | null
@@ -119,7 +119,7 @@ export const useStore = create<State>(() => ({
   showFiles: persisted.showFiles ?? true,
   showBottom: persisted.showBottom ?? true,
   bottomTab: 'run',
-  sizes: { chat: 440, files: 300, bottom: 240, ...(persisted.sizes || {}) },
+  sizes: { chat: 440, files: 300, bottom: 240, chatList: 220, ...(persisted.sizes || {}) },
   modal: null,
   menu: null,
   toast: null,
@@ -446,6 +446,13 @@ function initRunEvents(): void {
     set((s) => { const runs = { ...s.runs }; delete runs[id]; return { runs, activeRun: s.activeRun === id ? null : s.activeRun } })
   })
   window.api.onRunFocus(({ id }) => set({ activeRun: id, showBottom: true, bottomTab: 'run' }))
+}
+
+/** Open a bottom-panel tool, or close the panel when that tool is already showing. */
+export function togglePanel(tab: BottomTab): void {
+  const s = get()
+  if (s.showBottom && s.bottomTab === tab) set({ showBottom: false })
+  else set({ showBottom: true, bottomTab: tab })
 }
 
 export function showHierarchy(file: string, line: number, column: number, dir: 'incoming' | 'outgoing' = 'incoming'): void {

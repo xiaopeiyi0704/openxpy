@@ -84,7 +84,7 @@ export function HierarchyPanel() {
     force((x) => x + 1)
   }
 
-  if (!req) return <div className="empty-hint">Right-click a function in the editor → <b>Show Call Hierarchy</b> (or press Ctrl+Alt+H) to see who calls it and what it calls.</div>
+  if (!req) return <div className="empty-hint">Right-click a function name in the editor → <b>Code flow</b> → <b>Who calls …</b> (or press Ctrl+Alt+H).</div>
 
   const render = (n: Node, depth: number): React.ReactNode => (
     <div key={n.key + depth}>
